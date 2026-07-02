@@ -18,6 +18,10 @@ struct TodayView: View {
                     .padding(.bottom, 12)
 
                 timeline(today)
+            } else if store.loadFailures.contains(.today) {
+                RetryCard {
+                    Task { await store.loadToday(force: true) }
+                }
             } else {
                 loadingPlaceholder
             }

@@ -36,6 +36,10 @@ struct DuelView: View {
                     // playful confirmation only in V1
                 }
                 .padding(.top, 16)
+            } else if store.loadFailures.contains(.duel) {
+                RetryCard {
+                    Task { await store.loadDuel(force: true) }
+                }
             } else {
                 Color.clear.frame(height: 200)
             }

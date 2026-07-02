@@ -291,6 +291,8 @@ paths:
                           type: activity
                           start_at: '2026-07-01T12:00:00+00:00'
                           local_date: '2026-07-01'
+                          timezone_at_event: America/New_York
+                          is_manual: false
                       - index: 1
                         status: error
                         error: "Unmapped HealthKit type_identifier: HKQuantityTypeIdentifierNotMapped"
@@ -341,6 +343,7 @@ paths:
                         value: 1200
                         unit: count
                         local_date: '2026-07-01'
+                        timezone_at_event: America/New_York
                         is_manual: false
         '401':
           $ref: '#/components/responses/Unauthorized'

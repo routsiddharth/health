@@ -15,6 +15,7 @@
           "value": 1200,
           "unit": "count",
           "local_date": "2026-07-01",
+          "timezone_at_event": "America/New_York",
           "is_manual": false
         }
       ]

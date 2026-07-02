@@ -1,0 +1,211 @@
+import Foundation
+
+/// Pure DTO → view-model mapping. View models stay non-Codable and
+/// view-formatted; every formatting decision for live data lives here.
+enum Mapping {
+
+    // MARK: Today
+
+    static func todaySnapshot(
+        user: UserDTO,
+        connections: [SourceConnectionDTO],
+        timeline: TimelineDTO,
+        fallback: TodaySnapshot,
+        now: Date = .now
+    ) -> TodaySnapshot {
+        var snapshot = fallback // aura/delta/metrics/duelLine stay mock until B3/B4
+        snapshot.greeting = greeting(for: user, now: now)
+        snapshot.dateLine = "\(now.formatted(.dateTime.weekday(.wide))) · \(now.formatted(.dateTime.month(.abbreviated).day()))"
+        snapshot.sourcesLine = sourcesLine(connections: connections)
+        snapshot.timeline = timelineEntries(from: timeline.events)
+        return snapshot
+    }
+
+    static func greeting(for user: UserDTO, now: Date = .now) -> String {
+        let hour = Calendar.current.component(.hour, from: now)
+        let daypart = switch hour {
+        case 5..<12: "morning"
+        case 12..<17: "afternoon"
+        default: "evening"
+        }
+        let firstName = user.displayName?
+            .split(separator: " ").first.map(String.init)
+        if let firstName, !firstName.isEmpty {
+            return "Good \(daypart), \(firstName)."
+        }
+        return "Good \(daypart)."
+    }
+
+    static func sourcesLine(connections: [SourceConnectionDTO], now: Date = .now) -> String {
+        let connected = connections.filter { $0.status == "connected" }
+        guard !connected.isEmpty else { return "No sources connected yet" }
+
+        let names = connected.compactMap { sourceDisplayName($0.source) }
+        let lastSync = connected
+            .compactMap { $0.lastSyncedAt.flatMap(ISODate.parse) }
+            .max()
+        let syncPart = lastSync.map { "synced \($0.formatted(date: .omitted, time: .shortened))" }
+            ?? "syncing…"
+        return (names + [syncPart]).joined(separator: " · ")
+    }
+
+    static func sourceDisplayName(_ source: String) -> String? {
+        switch source {
+        case "apple_health": "Apple Health"
+        case "whoop": "WHOOP"
+        case "screen_time": "Screen Time"
+        case "manual": nil // not a headline source
+        default: source.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+
+    // MARK: Timeline
+
+    /// Raw `health_events` are sample-granular (steps arrive as dozens of
+    /// rows a day), so the Today timeline coalesces: one aggregate entry per
+    /// quantity kind, individual entries for workouts and meals.
+    ///
+    /// Expects a window that reaches back to yesterday: sleep spans midnight,
+    /// so last night's early stages are bucketed under yesterday's
+    /// `local_date` — they count as "today's sleep" when the event ends today.
+    static func timelineEntries(from allEvents: [HealthEventDTO], now: Date = .now) -> [TimelineEntry] {
+        let todayLocal = localDateString(now)
+        let calendar = Calendar.current
+        let events = allEvents.filter { event in
+            if event.type == "sleep" {
+                if let end = ISODate.parse(event.endAt ?? event.startAt) {
+                    return calendar.isDate(end, inSameDayAs: now)
+                }
+            }
+            return event.localDate == todayLocal
+        }
+
+        var dated: [(Date, TimelineEntry)] = []
+
+        // -- Sleep: one block for the day (sum of asleep-stage durations).
+        let sleepEvents = events.filter { $0.type == "sleep" }
+        if !sleepEvents.isEmpty {
+            let asleep = sleepEvents.filter { ($0.metadata?["stage"]?.stringValue ?? "asleep").hasPrefix("asleep") }
+            let counted = asleep.isEmpty ? sleepEvents : asleep
+            let seconds = counted.compactMap(\.value).reduce(0, +)
+            let start = sleepEvents.compactMap { ISODate.parse($0.startAt) }.min() ?? .now
+            dated.append((start, TimelineEntry(
+                time: timeLabel(start),
+                emoji: "🌙",
+                title: "Slept",
+                detail: "Apple Health · tap for detail",
+                value: durationLabel(seconds: seconds),
+                destination: .sleep
+            )))
+        }
+
+        // -- Quantity aggregates: one entry per kind, summed over the day.
+        let aggregates: [(identifier: String, emoji: String, title: String, format: (Double) -> String)] = [
+            ("HKQuantityTypeIdentifierStepCount", "🚶", "Steps", { "\(Int($0).formatted())" }),
+            ("HKQuantityTypeIdentifierDistanceWalkingRunning", "🗺️", "Distance", { String(format: "%.1f km", $0 / 1000) }),
+            ("HKQuantityTypeIdentifierActiveEnergyBurned", "⚡", "Active energy", { "\(Int($0).formatted()) kcal" }),
+            ("HKQuantityTypeIdentifierAppleExerciseTime", "⏱️", "Exercise", { "\(Int($0)) min" }),
+        ]
+        for aggregate in aggregates {
+            let matching = events.filter { typeIdentifier(of: $0) == aggregate.identifier }
+            guard !matching.isEmpty else { continue }
+            let total = matching.compactMap(\.value).reduce(0, +)
+            let latest = matching.compactMap { ISODate.parse($0.endAt ?? $0.startAt) }.max() ?? .now
+            dated.append((latest, TimelineEntry(
+                time: timeLabel(latest),
+                emoji: aggregate.emoji,
+                title: aggregate.title,
+                detail: "Apple Health",
+                value: aggregate.format(total)
+            )))
+        }
+
+        // -- Point measurements: latest value wins.
+        let points: [(identifier: String, emoji: String, title: String, format: (Double) -> String)] = [
+            ("HKQuantityTypeIdentifierRestingHeartRate", "❤️", "Resting heart rate", { "\(Int($0)) bpm" }),
+            ("HKQuantityTypeIdentifierHeartRateVariabilitySDNN", "💗", "HRV", { "\(Int($0)) ms" }),
+            ("HKQuantityTypeIdentifierVO2Max", "🫁", "VO₂ max", { String(format: "%.1f", $0) }),
+            ("HKQuantityTypeIdentifierBodyMass", "⚖️", "Weight", { String(format: "%.1f kg", $0) }),
+        ]
+        for point in points {
+            let matching = events
+                .filter { typeIdentifier(of: $0) == point.identifier }
+                .compactMap { event in ISODate.parse(event.startAt).map { ($0, event) } }
+                .max { $0.0 < $1.0 }
+            guard let (date, event) = matching, let value = event.value else { continue }
+            dated.append((date, TimelineEntry(
+                time: timeLabel(date),
+                emoji: point.emoji,
+                title: point.title,
+                detail: "Apple Health",
+                value: point.format(value)
+            )))
+        }
+
+        // -- Workouts: individual entries.
+        for event in events where typeIdentifier(of: event) == "HKWorkoutTypeIdentifier" {
+            guard let start = ISODate.parse(event.startAt) else { continue }
+            let activity = event.metadata?["activity"]?.stringValue?.capitalized ?? "Workout"
+            dated.append((start, TimelineEntry(
+                time: timeLabel(start),
+                emoji: "🏃",
+                title: activity,
+                detail: "Apple Health · workout",
+                value: durationLabel(seconds: event.value ?? 0)
+            )))
+        }
+
+        // -- Meals: individual entries.
+        for event in events where event.type == "meal" {
+            guard let start = ISODate.parse(event.startAt) else { continue }
+            let kcal = event.value.map { "\(Int($0)) kcal" } ?? "logged"
+            dated.append((start, TimelineEntry(
+                time: timeLabel(start),
+                emoji: "🥗",
+                title: event.isManual ? "Meal logged" : "Nutrition",
+                detail: event.isManual ? "Manual entry" : "Apple Health",
+                value: kcal,
+                destination: .meal
+            )))
+        }
+
+        var entries = dated.sorted { $0.0 < $1.0 }.map(\.1)
+
+        // Keep the meal-logging CTA from the prototype when nothing's logged.
+        if !events.contains(where: { $0.type == "meal" }) {
+            entries.append(TimelineEntry(
+                time: "Now",
+                emoji: "🥗",
+                title: "Log a meal",
+                detail: "Tap to snap a plate",
+                value: "+ log",
+                destination: .meal
+            ))
+        }
+        return entries
+    }
+
+    // MARK: Helpers
+
+    static func typeIdentifier(of event: HealthEventDTO) -> String? {
+        event.metadata?["type_identifier"]?.stringValue
+    }
+
+    static func timeLabel(_ date: Date) -> String {
+        date.formatted(date: .omitted, time: .shortened)
+    }
+
+    static func durationLabel(seconds: Double) -> String {
+        let minutes = Int(seconds / 60)
+        let (hours, mins) = minutes.quotientAndRemainder(dividingBy: 60)
+        if hours > 0 { return "\(hours)h \(mins)m" }
+        return "\(mins)m"
+    }
+
+    /// `yyyy-MM-dd` in the user's current calendar/timezone — the backend's
+    /// `local_date` bucketing convention.
+    static func localDateString(_ date: Date = .now) -> String {
+        let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", components.year!, components.month!, components.day!)
+    }
+}

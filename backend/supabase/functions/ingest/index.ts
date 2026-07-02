@@ -75,6 +75,25 @@ app.post('/events', async (c) => {
   )
 
   const succeeded = results.filter((r) => r.status === 'ok').length
+
+  // Stamp last_synced_at on each source that landed events — this is what
+  // the client's "synced 9:12" line reads.
+  if (succeeded > 0) {
+    const syncedSources = [...new Set(
+      results
+        .filter((r) => r.status === 'ok')
+        .map((r) => (r as { event?: { source?: string } }).event?.source)
+        .filter((s): s is string => typeof s === 'string'),
+    )]
+    if (syncedSources.length > 0) {
+      await supabase
+        .from('source_connections')
+        .update({ last_synced_at: new Date().toISOString() })
+        .eq('user_id', userId)
+        .in('source', syncedSources)
+    }
+  }
+
   return json({ succeeded, failed: results.length - succeeded, results })
 })
 

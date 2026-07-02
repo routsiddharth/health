@@ -29,13 +29,7 @@ struct ConnectView: View {
                     emoji: "❤️", tint: Color(hex: 0xFFE0E4),
                     name: "Apple Health", subtitle: "Sleep, activity, heart"
                 ) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 10, weight: .bold))
-                        Text("Synced")
-                    }
-                    .font(.hanken(.extraBold, 11.5, relativeTo: .caption))
-                    .foregroundStyle(Aura.sage)
+                    appleHealthChip
                 }
                 .rise(shown: shownRows > 0)
 
@@ -77,13 +71,48 @@ struct ConnectView: View {
                 .rise(shown: shownRows > 4)
             }
 
-            AuraButton(title: "Continue") {
-                store.completeConnect()
+            if case .failed(let message) = store.healthState {
+                Text(message)
+                    .font(.hanken(.semiBold, 12.5, relativeTo: .caption))
+                    .foregroundStyle(Aura.terra)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                    .transition(.opacity)
             }
+
+            AuraButton(title: store.healthState == .connecting ? "Connecting…" : "Continue") {
+                Task { await store.connectAppleHealth() }
+            }
+            .disabled(store.healthState == .connecting)
             .padding(.top, 8)
             .rise(shown: shownRows > 4)
         }
         .onAppear(perform: enter)
+    }
+
+    /// Reflects the live connect flow; idle shows the prototype's "Synced"
+    /// promise so `-screen connect` screenshots stay identical.
+    @ViewBuilder
+    private var appleHealthChip: some View {
+        switch store.healthState {
+        case .connecting:
+            ProgressView()
+                .controlSize(.small)
+                .tint(Aura.sage)
+        case .failed:
+            Text("Retry")
+                .font(.hanken(.extraBold, 11.5, relativeTo: .caption))
+                .foregroundStyle(Aura.terra)
+        case .idle, .connected:
+            HStack(spacing: 4) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .bold))
+                Text("Synced")
+            }
+            .font(.hanken(.extraBold, 11.5, relativeTo: .caption))
+            .foregroundStyle(Aura.sage)
+        }
     }
 
     private func enter() {

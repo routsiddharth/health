@@ -1,0 +1,90 @@
+import Foundation
+
+/// Typed endpoints for the Edge Functions API — one method per operation in
+/// `backend/contracts/openapi.yaml`. Pure contract layer: DTOs in, DTOs out;
+/// mapping to view models happens in `Mapping.swift`.
+struct SupabaseBackend: Sendable {
+    let transport: SupabaseTransport
+
+    // MARK: Auth
+
+    func authApple(
+        identityToken: String, nonce: String?, givenName: String?, familyName: String?
+    ) async throws -> SessionResponseDTO {
+        try await transport.send(
+            method: "POST", path: "auth/apple",
+            body: AppleSignInRequestDTO(
+                identityToken: identityToken, nonce: nonce,
+                givenName: givenName, familyName: familyName
+            ),
+            authenticated: false
+        )
+    }
+
+    // MARK: Me
+
+    func getMe() async throws -> UserDTO {
+        try await transport.get("me")
+    }
+
+    func patchMe(_ patch: UserPatchDTO) async throws -> UserDTO {
+        try await transport.send(method: "PATCH", path: "me", body: patch)
+    }
+
+    func deleteMe() async throws {
+        try await transport.sendExpectingNoContent(method: "DELETE", path: "me")
+    }
+
+    // MARK: Connections
+
+    func listConnections() async throws -> [SourceConnectionDTO] {
+        try await transport.get("connections")
+    }
+
+    @discardableResult
+    func connectSource(_ source: String) async throws -> SourceConnectionDTO {
+        try await transport.send(
+            method: "POST", path: "connections/\(source)",
+            body: Optional<Int>.none
+        )
+    }
+
+    @discardableResult
+    func disconnectSource(_ source: String) async throws -> SourceConnectionDTO {
+        try await transport.send(
+            method: "DELETE", path: "connections/\(source)",
+            body: Optional<Int>.none
+        )
+    }
+
+    // MARK: Ingestion & timeline
+
+    func ingestEvents(_ events: [AppleHealthEventDTO]) async throws -> IngestResultDTO {
+        try await transport.send(
+            method: "POST", path: "ingest/events",
+            body: IngestRequestDTO(events: events)
+        )
+    }
+
+    func getTimeline(from: String? = nil, to: String? = nil) async throws -> TimelineDTO {
+        var query: [URLQueryItem] = []
+        if let from { query.append(URLQueryItem(name: "from", value: from)) }
+        if let to { query.append(URLQueryItem(name: "to", value: to)) }
+        return try await transport.get("timeline", query: query)
+    }
+
+    // MARK: Sync cursors
+
+    func listCursors() async throws -> [SyncCursorDTO] {
+        try await transport.get("sync/cursors")
+    }
+
+    @discardableResult
+    func putCursor(connectionID: UUID, dataType: String, cursor: String?) async throws -> SyncCursorDTO {
+        try await transport.send(
+            method: "PUT",
+            path: "sync/cursors/\(connectionID.uuidString.lowercased())/\(dataType)",
+            body: CursorPutDTO(cursor: cursor)
+        )
+    }
+}

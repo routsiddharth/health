@@ -51,6 +51,18 @@ struct YouView: View {
                     SettingRow(systemImage: "bell", title: "Notifications", value: "On")
                     SettingRow(systemImage: "shield", title: "Privacy & sharing", value: "Friends")
                     SettingRow(systemImage: "questionmark.circle", title: "Help & support")
+                    #if DEBUG
+                    SettingRow(
+                        systemImage: "rectangle.portrait.and.arrow.right",
+                        title: "Sign out"
+                    ) {
+                        Task { await store.signOut() }
+                    }
+                    #endif
+                }
+            } else if store.loadFailures.contains(.profile) {
+                RetryCard {
+                    Task { await store.loadProfile(force: true) }
                 }
             } else {
                 Color.clear.frame(height: 200)

@@ -40,13 +40,22 @@ struct WelcomeView: View {
                 Spacer()
 
                 VStack(spacing: 8) {
-                    AuraButton(title: "Get started") {
-                        store.completeWelcome()
+                    if let error = store.authError {
+                        Text(error)
+                            .font(.hanken(.semiBold, 12.5, relativeTo: .caption))
+                            .foregroundStyle(Aura.terra)
+                            .multilineTextAlignment(.center)
+                            .padding(.bottom, 4)
+                            .transition(.opacity)
+                    }
+                    AuraButton(title: store.isSigningIn ? "Signing in…" : "Get started") {
+                        Task { await store.signIn() }
                     }
                     AuraButton(title: "I already have an account", kind: .ghost) {
-                        store.completeWelcome()
+                        Task { await store.signIn() }
                     }
                 }
+                .disabled(store.isSigningIn)
                 .rise(shown: showActions)
             }
             .padding(.horizontal, 30)

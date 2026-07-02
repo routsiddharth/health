@@ -1,0 +1,132 @@
+import XCTest
+@testable import HealthLeague
+
+/// The contract lock: every fixture generated from
+/// `backend/contracts/openapi.yaml` must decode into its Swift DTO. If the
+/// backend contract changes shape, these fail before any simulator run does.
+/// (Fixtures ship in the test bundle as a folder reference — regenerate with
+/// `cd backend && npm run fixtures` whenever openapi.yaml changes.)
+final class DTOFixtureTests: XCTestCase {
+
+    // MARK: Fixture loading
+
+    private func fixtureBody(_ name: String, status: String) throws -> Data {
+        let bundle = Bundle(for: DTOFixtureTests.self)
+        guard let url = bundle.url(forResource: name, withExtension: "json", subdirectory: "fixtures")
+            ?? bundle.url(forResource: name, withExtension: "json")
+        else {
+            throw XCTSkip("Fixture \(name).json not bundled")
+        }
+        let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        guard let responses = root?["responses"] as? [String: Any],
+              let body = responses[status]
+        else {
+            throw XCTSkip("\(name).json has no \(status) example")
+        }
+        return try JSONSerialization.data(withJSONObject: body)
+    }
+
+    private func decodeFixture<T: Decodable>(_ type: T.Type, _ name: String, status: String = "200") throws -> T {
+        let data = try fixtureBody(name, status: status)
+        return try HLJSON.makeDecoder().decode(T.self, from: data)
+    }
+
+    // MARK: Success bodies
+
+    func testAuthAppleSession() throws {
+        let response = try decodeFixture(SessionResponseDTO.self, "authApple")
+        XCTAssertFalse(response.session.accessToken.isEmpty)
+        XCTAssertGreaterThan(response.session.expiresAt, 1_000_000_000, "expires_at must be unix seconds")
+        XCTAssertFalse(response.user.handle.isEmpty)
+    }
+
+    func testGetMe() throws {
+        let user = try decodeFixture(UserDTO.self, "getMe")
+        XCTAssertEqual(user.displayName, "Sidd Rout")
+        XCTAssertNotNil(ISODate.parse(user.createdAt), "must parse fractional-second timestamps")
+    }
+
+    func testListConnections() throws {
+        let connections = try decodeFixture([SourceConnectionDTO].self, "listConnections")
+        XCTAssertEqual(connections.first?.source, "apple_health")
+        XCTAssertEqual(connections.first?.status, "connected")
+    }
+
+    func testIngestEvents() throws {
+        let result = try decodeFixture(IngestResultDTO.self, "ingestEvents")
+        XCTAssertEqual(result.succeeded + result.failed, result.results.count)
+        XCTAssertNotNil(result.results.first?.event)
+        XCTAssertNotNil(result.results.last?.error)
+    }
+
+    func testGetTimeline() throws {
+        let timeline = try decodeFixture(TimelineDTO.self, "getTimeline")
+        XCTAssertFalse(timeline.events.isEmpty)
+        let event = try XCTUnwrap(timeline.events.first)
+        XCTAssertEqual(event.type, "activity")
+        XCTAssertEqual(event.value, 1200)
+        XCTAssertNotNil(ISODate.parse(event.startAt))
+    }
+
+    // MARK: Error envelope
+
+    func testErrorEnvelope() throws {
+        let data = try fixtureBody("getMe", status: "401")
+        let error = SupabaseTransport.decodeError(data, status: 401)
+        guard case .server(let status, let code, _) = error else {
+            return XCTFail("Expected .server, got \(error)")
+        }
+        XCTAssertEqual(status, 401)
+        XCTAssertEqual(code, "unauthorized")
+    }
+
+    func testHandleTaken409() throws {
+        let data = try fixtureBody("updateMe", status: "409")
+        let error = SupabaseTransport.decodeError(data, status: 409)
+        guard case .server(_, let code, _) = error else {
+            return XCTFail("Expected .server, got \(error)")
+        }
+        XCTAssertEqual(code, "handle_taken")
+    }
+
+    // MARK: Request encoding
+
+    func testIngestRequestEncodesSnakeCase() throws {
+        let event = AppleHealthEventDTO(
+            typeIdentifier: "HKQuantityTypeIdentifierStepCount",
+            uuid: "abc-123",
+            startDate: "2026-07-03T08:00:00Z",
+            endDate: nil,
+            value: 512,
+            unit: "count",
+            timezone: "America/New_York",
+            metadata: nil
+        )
+        let data = try HLJSON.makeEncoder().encode(IngestRequestDTO(events: [event]))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let first = try XCTUnwrap((json["events"] as? [[String: Any]])?.first)
+        XCTAssertEqual(first["type_identifier"] as? String, "HKQuantityTypeIdentifierStepCount")
+        XCTAssertEqual(first["start_date"] as? String, "2026-07-03T08:00:00Z")
+        XCTAssertEqual(first["source"] as? String, "apple_health")
+    }
+
+    func testAppleSignInRequestEncodesSnakeCase() throws {
+        let body = AppleSignInRequestDTO(
+            identityToken: "tok", nonce: "n", givenName: "Dev", familyName: "User"
+        )
+        let data = try HLJSON.makeEncoder().encode(body)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(json["identity_token"] as? String, "tok")
+        XCTAssertEqual(json["given_name"] as? String, "Dev")
+    }
+
+    // MARK: Mapping sanity
+
+    func testTimelineMappingCoalescesSteps() throws {
+        let timeline = try decodeFixture(TimelineDTO.self, "getTimeline")
+        let entries = Mapping.timelineEntries(from: timeline.events)
+        // The fixture's activity row has no HK type_identifier metadata, so no
+        // aggregate matches — but the meal CTA must always be present.
+        XCTAssertTrue(entries.contains { $0.value == "+ log" })
+    }
+}

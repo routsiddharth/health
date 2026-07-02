@@ -37,6 +37,10 @@ struct CircleView: View {
                     push(.invite)
                 }
                 .padding(.top, 6)
+            } else if store.loadFailures.contains(.standings) {
+                RetryCard {
+                    Task { await store.loadStandings(force: true) }
+                }
             } else {
                 Color.clear.frame(height: 200)
             }

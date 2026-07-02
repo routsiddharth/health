@@ -26,6 +26,9 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "17.0"
+    configFiles:
+      Debug: Config/Debug.xcconfig
+      Release: Config/Release.xcconfig
     sources:
       - path: HealthLeague
         excludes:
@@ -33,6 +36,11 @@ targets:
       - path: HealthLeague/Resources/Fonts
         type: folder
         buildPhase: resources
+    entitlements:
+      path: HealthLeague/HealthLeague.entitlements
+      properties:
+        com.apple.developer.applesignin: [Default]
+        com.apple.developer.healthkit: true
     info:
       path: HealthLeague/Info.plist
       properties:
@@ -41,6 +49,12 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        # Backend endpoint config, injected from Config/*.xcconfig. Empty ⇒ mocks.
+        HLSupabaseURL: $(SUPABASE_URL)
+        HLSupabaseAnonKey: $(SUPABASE_ANON_KEY)
+        # Local Supabase runs plain HTTP on 127.0.0.1.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSHealthShareUsageDescription: "Health League reads sleep, activity, heart, and recovery data to calculate your daily Aura score."
         NSHealthUpdateUsageDescription: "Health League can optionally write nutrition entries back to Apple Health."
         NSCameraUsageDescription: "Health League uses the camera to snap a photo of your meal for diet logging."
@@ -61,3 +75,38 @@ targets:
         SUPPORTS_MACCATALYST: false
         GENERATE_INFOPLIST_FILE: NO
         SWIFT_EMIT_LOC_STRINGS: YES
+
+  HealthLeagueTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: HealthLeagueTests
+      # Contract fixtures generated from backend/contracts/openapi.yaml —
+      # decoding them in tests locks the Swift DTOs to the API contract.
+      - path: ../backend/contracts/fixtures
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: HealthLeague
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.healthleague.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  # End-to-end spine check against the LOCAL Supabase stack — requires
+  # `cd backend && npx supabase start` first. Drives welcome → dev login →
+  # HealthKit sheet → Today with live data.
+  HealthLeagueUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: HealthLeagueUITests
+    dependencies:
+      - target: HealthLeague
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.healthleague.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: HealthLeague

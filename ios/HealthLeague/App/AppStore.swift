@@ -2,9 +2,11 @@ import SwiftUI
 
 /// App-wide observable store: session phase, tab selection, and cached
 /// contract data. Feature views read via `@Environment(AppStore.self)`.
+/// Dependencies are wired by `AppEnvironment` (mocks by default, live when
+/// backend config exists).
 @Observable @MainActor
 final class AppStore {
-    // MARK: Dependencies (mock in V1; swap Live impls here later)
+    // MARK: Dependencies
 
     let api: APIClient
     let mealAnalyzer: MealAnalyzer
@@ -23,12 +25,36 @@ final class AppStore {
     /// Set from `-screen` launch argument; consumed by `MainShell` on appear.
     var initialRoute: Route?
 
+    /// Onboarding progress that must survive relaunch (session lives in the
+    /// Keychain; this flag decides welcome → connect → main on cold start).
+    private static let completedConnectKey = "hl.hasCompletedConnect"
+    private var didApplyScreenArgument = false
+    private var didBootstrap = false
+
+    // MARK: Auth / connect flow state
+
+    var isSigningIn = false
+    var authError: String?
+
+    enum HealthConnectState: Equatable {
+        case idle, connecting, connected
+        case failed(String)
+    }
+
+    var healthState: HealthConnectState = .idle
+
     // MARK: Cached data (offline-first: show cache instantly, refresh behind)
+
+    enum DataDomain: Hashable {
+        case today, duel, standings, profile
+    }
 
     private(set) var today: TodaySnapshot?
     private(set) var duel: DuelState?
     private(set) var standings: CircleStandings?
     private(set) var profile: UserProfile?
+    /// Domains whose last load failed — drives the RetryCard in tab roots.
+    private(set) var loadFailures: Set<DataDomain> = []
 
     init(
         api: APIClient = MockAPIClient(),
@@ -51,6 +77,7 @@ final class AppStore {
     /// Screenshot/UI-test hook: `-screen sleep` etc. jumps straight to a screen.
     private func applyLaunchArguments(_ args: [String] = ProcessInfo.processInfo.arguments) {
         guard let flag = args.firstIndex(of: "-screen"), args.indices.contains(flag + 1) else { return }
+        didApplyScreenArgument = true
         switch args[flag + 1] {
         case "welcome": phase = .welcome
         case "connect": phase = .connect
@@ -69,29 +96,142 @@ final class AppStore {
     }
     #endif
 
+    // MARK: Bootstrap (cold-start routing from persisted session)
+
+    func bootstrap() async {
+        guard !didBootstrap, !didApplyScreenArgument else { return }
+        didBootstrap = true
+        guard phase == .welcome else { return }
+
+        if await auth.isSignedIn {
+            if UserDefaults.standard.bool(forKey: Self.completedConnectKey) {
+                phase = .main
+                healthState = .connected
+                syncHealthInBackground()
+            } else {
+                phase = .connect
+            }
+        }
+    }
+
+    /// Foreground hook — incremental HealthKit sync, then refresh Today.
+    func appBecameActive() {
+        guard phase == .main, healthState == .connected else { return }
+        syncHealthInBackground()
+    }
+
+    private func syncHealthInBackground() {
+        Task {
+            try? await health.sync()
+            await loadToday(force: true)
+        }
+    }
+
     // MARK: Loaders
 
-    func loadToday() async {
-        guard today == nil else { return }
-        today = try? await api.todaySnapshot()
+    func loadToday(force: Bool = false) async {
+        guard force || today == nil else { return }
+        loadFailures.remove(.today)
+        do {
+            today = try await api.todaySnapshot()
+        } catch {
+            if today == nil { loadFailures.insert(.today) }
+        }
     }
 
-    func loadDuel() async {
-        guard duel == nil else { return }
-        duel = try? await api.duelState()
+    func loadDuel(force: Bool = false) async {
+        guard force || duel == nil else { return }
+        loadFailures.remove(.duel)
+        do {
+            duel = try await api.duelState()
+        } catch {
+            if duel == nil { loadFailures.insert(.duel) }
+        }
     }
 
-    func loadStandings() async {
-        guard standings == nil else { return }
-        standings = try? await api.circleStandings()
+    func loadStandings(force: Bool = false) async {
+        guard force || standings == nil else { return }
+        loadFailures.remove(.standings)
+        do {
+            standings = try await api.circleStandings()
+        } catch {
+            if standings == nil { loadFailures.insert(.standings) }
+        }
     }
 
-    func loadProfile() async {
-        guard profile == nil else { return }
-        profile = try? await api.profile()
+    func loadProfile(force: Bool = false) async {
+        guard force || profile == nil else { return }
+        loadFailures.remove(.profile)
+        do {
+            profile = try await api.profile()
+        } catch {
+            if profile == nil { loadFailures.insert(.profile) }
+        }
     }
 
     // MARK: Flows
+
+    /// Welcome CTA → sign in (dev login / SIWA / mock per environment).
+    func signIn() async {
+        guard !isSigningIn else { return }
+        isSigningIn = true
+        authError = nil
+        defer { isSigningIn = false }
+        do {
+            try await auth.signIn()
+            completeWelcome()
+        } catch {
+            authError = (error as? APIError)?.errorDescription
+                ?? error.localizedDescription
+        }
+    }
+
+    /// Connect CTA → HealthKit permissions → server connection → first sync.
+    func connectAppleHealth() async {
+        guard healthState != .connecting else { return }
+        healthState = .connecting
+        do {
+            let granted = try await health.requestInitialPermissions()
+            guard granted else {
+                healthState = .failed("Health data isn't available on this device.")
+                return
+            }
+            healthState = .connected
+            completeConnect()
+            syncHealthInBackground()
+        } catch {
+            let message = (error as? APIError)?.errorDescription
+                ?? error.localizedDescription
+            healthState = .failed(message)
+        }
+    }
+
+    func signOut() async {
+        await auth.signOut()
+        today = nil
+        duel = nil
+        standings = nil
+        profile = nil
+        loadFailures = []
+        healthState = .idle
+        authError = nil
+        UserDefaults.standard.removeObject(forKey: Self.completedConnectKey)
+        clearHealthLocalState()
+        withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
+            phase = .welcome
+        }
+    }
+
+    /// Drop per-user local sync state (connection id, HK anchors) so a
+    /// different account starts with a clean re-sync.
+    private func clearHealthLocalState() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: "hl.health.connected")
+        defaults.removeObject(forKey: "hl.health.connectionID")
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("hk.anchor.") {
+            defaults.removeObject(forKey: key)
+        }
+    }
 
     func completeWelcome() {
         withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
@@ -100,6 +240,7 @@ final class AppStore {
     }
 
     func completeConnect() {
+        UserDefaults.standard.set(true, forKey: Self.completedConnectKey)
         withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
             phase = .main
         }

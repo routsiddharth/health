@@ -1,0 +1,4 @@
+// Production configuration — filled in when a cloud Supabase project exists.
+// Empty values mean "no backend configured": the app falls back to mock data.
+SUPABASE_URL =
+SUPABASE_ANON_KEY =
