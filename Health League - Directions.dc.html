@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<meta name="design_doc_mode" content="canvas">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600;1,700&family=Mulish:wght@400;500;600;700;800;900&family=Nunito:wght@500;600;700;800;900&family=Fredoka:wght@500;600;700&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#dedcd6;font-family:'Mulish',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  *{box-sizing:border-box}
+  .dv-turn{padding:52px 56px;border-bottom:1px solid rgba(0,0,0,.08);scroll-margin-top:16px}
+  .dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 30px}
+  .dv-tid{font:700 10px ui-monospace,Menlo,monospace;padding:4px 8px;background:#1a1a1a;color:#fff;border-radius:5px;text-decoration:none}
+  .dv-tname{font:700 13px/1.2 system-ui,sans-serif;color:#1a1a1a}
+  .dv-opts{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}
+  .dv-opt{flex:none;display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px}
+  .dv-olabel{display:flex;align-items:baseline;gap:9px;font:600 12px/1.3 system-ui,sans-serif;color:rgba(0,0,0,.5)}
+  .dv-oid{font:700 10.5px ui-monospace,Menlo,monospace;padding:3px 7px;background:rgba(0,0,0,.09);color:#1a1a1a;border-radius:6px;text-decoration:none}
+  .dv-opt:target .dv-oid{background:#2a78d6;color:#fff}
+  .dv-next{margin:30px 0 0;font:13px/1.6 system-ui,sans-serif;color:rgba(0,0,0,.5)}
+  .dv-next a{color:#2a78d6;text-decoration:none;font-weight:600}
+
+  /* ---- poster ---- */
+  .poster{border-radius:34px;padding:44px 42px 46px;overflow:hidden;position:relative}
+  .p-kick{font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;opacity:.62;margin:0 0 8px}
+  .p-title{margin:0;line-height:.98}
+  .p-sub{margin:12px 0 0;max-width:520px;font-size:14px;line-height:1.5}
+  .p-row{display:flex;gap:26px;margin-top:38px}
+  .p-col{display:flex;flex-direction:column;align-items:center;gap:16px;width:296px}
+  .p-cap{text-align:center;min-height:44px;display:flex;align-items:flex-end;justify-content:center}
+
+  /* ---- phone ---- */
+  .phone{width:296px;height:632px;background:#0b0b0c;border-radius:46px;padding:9px;box-shadow:0 34px 70px -24px rgba(0,0,0,.55),0 4px 12px rgba(0,0,0,.2);flex:none;position:relative}
+  .screen{width:100%;height:100%;border-radius:38px;overflow:hidden;position:relative;background:var(--bg,#fff);color:var(--fg,#111);display:flex;flex-direction:column}
+  .island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:88px;height:26px;background:#000;border-radius:16px;z-index:20}
+  .sb{height:48px;flex:none;display:flex;align-items:flex-end;justify-content:space-between;padding:0 24px 8px;font-size:13px;font-weight:700}
+  .sb .r{display:flex;gap:6px;align-items:center;font-size:11px;letter-spacing:.02em}
+  .body{flex:1;overflow:hidden;position:relative}
+
+  /* tab bar */
+  .tabbar{position:absolute;left:0;right:0;bottom:0;height:70px;display:flex;align-items:center;justify-content:space-around;padding:0 16px 12px;background:var(--tabbg);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+  .tab{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:9.5px;font-weight:700;color:var(--tabtx);letter-spacing:.02em}
+  .tab.on{color:var(--tabon)}
+  .tab svg{width:21px;height:21px}
+  .fab{width:48px;height:48px;border-radius:16px;background:var(--fab);color:var(--fabtx);display:grid;place-items:center;margin-top:-16px;box-shadow:0 8px 20px -6px var(--fab)}
+  .fab svg{width:24px;height:24px}
+
+  /* ================= ARENA ================= */
+  .arena{--bg:#0A0B0D;--card:#15171B;--card2:#1D2025;--lime:#C8FF41;--mag:#FF3D8B;--fg:#F4F6F7;--mut:#7C828B;--line:rgba(255,255,255,.08);--tabbg:rgba(10,11,13,.82);--tabtx:#6D737C;--tabon:#F4F6F7;--fab:#C8FF41;--fabtx:#0A0B0D;font-family:'Archivo',system-ui,sans-serif}
+  .arena .poster-bg{position:absolute;inset:0;background:radial-gradient(120% 80% at 80% -10%,rgba(200,255,65,.16),transparent 55%),radial-gradient(90% 70% at 0% 110%,rgba(255,61,139,.18),transparent 60%),#0A0B0D}
+  .arena .cnt{padding:6px 20px 0;height:100%;overflow:hidden}
+  .a-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .a-lab{font-size:10.5px;font-weight:800;letter-spacing:.18em;color:var(--mut);text-transform:uppercase}
+  .a-date{font-size:15px;font-weight:800;margin-top:2px}
+  .streak{display:flex;align-items:center;gap:5px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:6px 11px;font-size:12px;font-weight:800}
+  .streak b{color:var(--lime)}
+  .bigring{width:180px;height:180px;border-radius:50%;margin:6px auto 4px;background:conic-gradient(var(--lime) calc(var(--v)*1%),rgba(255,255,255,.07) 0);display:grid;place-items:center}
+  .bigring i{width:150px;height:150px;border-radius:50%;background:#0d0f12;display:flex;flex-direction:column;align-items:center;justify-content:center;font-style:normal}
+  .bigring .n{font-size:52px;font-weight:900;letter-spacing:-.03em;line-height:1}
+  .bigring .l{font-size:10px;font-weight:800;letter-spacing:.16em;color:var(--mut);margin-top:4px}
+  .delta{text-align:center;font-size:12.5px;font-weight:800;color:var(--lime);margin:0 0 16px}
+  .mrow{display:flex;justify-content:space-between;gap:6px;margin-bottom:16px}
+  .mini{display:flex;flex-direction:column;align-items:center;gap:6px;flex:1}
+  .mring{width:44px;height:44px;border-radius:50%;background:conic-gradient(var(--mc) calc(var(--v)*1%),rgba(255,255,255,.08) 0);display:grid;place-items:center}
+  .mring i{width:34px;height:34px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-style:normal;font-weight:800;font-size:11px}
+  .mini span{font-size:9px;font-weight:700;color:var(--mut);letter-spacing:.04em;text-transform:uppercase}
+  .a-vs{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 16px}
+  .a-vs .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  .a-vs .hd .t{font-size:10px;font-weight:800;letter-spacing:.14em;color:var(--mut);text-transform:uppercase}
+  .a-vs .hd .st{font-size:10px;font-weight:800;color:var(--lime)}
+  .duel{display:flex;align-items:center;justify-content:space-between}
+  .duel .p{display:flex;flex-direction:column;align-items:center;gap:6px;width:78px}
+  .av{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#3a3f47,#22262b);display:grid;place-items:center;font-weight:800;font-size:14px;border:2px solid var(--line)}
+  .av.me{background:linear-gradient(135deg,var(--lime),#8fbf20);color:#0A0B0D;border-color:transparent}
+  .duel .nm{font-size:11px;font-weight:700}
+  .duel .sc{font-size:22px;font-weight:900;letter-spacing:-.02em}
+  .duel .vs{font-size:13px;font-weight:900;color:var(--mag);letter-spacing:.05em}
+  .barwrap{height:6px;border-radius:4px;background:rgba(255,255,255,.08);margin-top:12px;overflow:hidden;display:flex}
+  .barwrap b{display:block;height:100%}
+
+  /* arena matchup screen */
+  .a-mtop{display:flex;align-items:center;gap:12px;padding:2px 2px 16px}
+  .icob{width:34px;height:34px;border-radius:11px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center}
+  .icob svg{width:17px;height:17px;stroke:var(--fg)}
+  .a-mtop .tt{font-size:14px;font-weight:800}
+  .a-mtop .ss{font-size:10.5px;font-weight:700;color:var(--mut);letter-spacing:.08em;text-transform:uppercase;margin-top:1px}
+  .headto{display:flex;align-items:flex-end;justify-content:space-between;background:linear-gradient(180deg,var(--card),#101216);border:1px solid var(--line);border-radius:22px;padding:20px 18px 18px;margin-bottom:14px}
+  .headto .side{display:flex;flex-direction:column;align-items:center;gap:8px;width:96px}
+  .av.big{width:56px;height:56px;font-size:19px}
+  .headto .big-sc{font-size:34px;font-weight:900;letter-spacing:-.03em;line-height:1}
+  .headto .nm{font-size:12px;font-weight:800}
+  .headto .mid{display:flex;flex-direction:column;align-items:center;gap:4px;padding-bottom:14px}
+  .headto .mid .v{font-size:16px;font-weight:900;color:var(--mag)}
+  .headto .mid .d{font-size:9px;font-weight:800;color:var(--mut);letter-spacing:.1em}
+  .catrow{display:flex;align-items:center;gap:10px;padding:11px 4px;border-bottom:1px solid var(--line)}
+  .catrow .cn{flex:1;font-size:12.5px;font-weight:700}
+  .catrow .cv{font-size:12px;font-weight:800;width:34px;text-align:center}
+  .win{color:var(--lime)}.lose{color:var(--mut)}
+  .chip{font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 8px;border-radius:20px}
+  .chip.w{background:rgba(200,255,65,.15);color:var(--lime)}
+  .chip.l{background:rgba(255,255,255,.06);color:var(--mut)}
+  .jab{margin-top:14px;display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+  .jab .ph{flex:1;font-size:12px;color:var(--mut);font-weight:600}
+  .jab .snd{background:var(--mag);color:#fff;font-size:11px;font-weight:800;padding:7px 13px;border-radius:12px}
+
+  /* arena league */
+  .a-lhd{padding:2px 2px 4px}
+  .a-lhd .tt{font-size:20px;font-weight:900;letter-spacing:-.01em}
+  .a-lhd .ss{font-size:11px;font-weight:700;color:var(--mut);letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
+  .lrow{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:16px;margin-bottom:8px;background:var(--card);border:1px solid var(--line)}
+  .lrow.top{background:linear-gradient(120deg,rgba(200,255,65,.14),var(--card));border-color:rgba(200,255,65,.35)}
+  .lrank{font-size:14px;font-weight:900;width:20px;text-align:center;color:var(--mut)}
+  .lrow.top .lrank{color:var(--lime)}
+  .lrow .nm{flex:1;font-size:13px;font-weight:800}
+  .lrow .sc{font-size:14px;font-weight:900;letter-spacing:-.01em}
+  .lrow .tr{font-size:14px}
+  .promo{margin-top:14px;background:linear-gradient(120deg,var(--mag),#c72e6c);border-radius:20px;padding:16px;display:flex;align-items:center;gap:12px}
+  .promo .t{flex:1;font-size:13px;font-weight:800;color:#fff;line-height:1.3}
+  .promo .b{background:#fff;color:var(--mag);font-size:11px;font-weight:900;padding:9px 14px;border-radius:12px;white-space:nowrap}
+
+  /* ================= RITUAL ================= */
+  .ritual{--bg:#F6F0EB;--card:#FFFFFF;--mauve:#6E5A6B;--rose:#C08D86;--fg:#332E31;--mut:#A0949A;--line:rgba(51,46,49,.09);--tabbg:rgba(255,255,255,.9);--tabtx:#BEB2B7;--tabon:#6E5A6B;--fab:#6E5A6B;--fabtx:#fff;font-family:'Mulish',system-ui,sans-serif}
+  .ritual .poster-bg{position:absolute;inset:0;background:linear-gradient(160deg,#cdb9c6 0%,#e6d3d8 45%,#f0e6e2 100%)}
+  .serif{font-family:'Cormorant Garamond',Georgia,serif;font-style:italic}
+  .r-head{background:var(--mauve);color:#fff;padding:14px 22px 22px;border-radius:0 0 26px 26px}
+  .r-hi{font-size:26px;line-height:1.05;font-weight:600;margin:2px 0 0}
+  .r-hi b{font-style:normal;font-weight:800;font-family:'Mulish'}
+  .r-week{display:flex;justify-content:space-between;margin-top:16px}
+  .r-day{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:700;color:rgba(255,255,255,.6)}
+  .r-day .d{width:30px;height:34px;border-radius:12px;display:grid;place-items:center;font-size:13px;font-weight:800}
+  .r-day.on{color:#fff}
+  .r-day.on .d{background:#fff;color:var(--mauve)}
+  .r-cnt{padding:16px 22px 0;overflow:hidden;height:100%}
+  .r-score{display:flex;align-items:center;gap:16px;background:var(--card);border-radius:22px;padding:16px 18px;box-shadow:0 10px 30px -18px rgba(110,90,107,.6);margin-bottom:18px}
+  .r-ring{width:70px;height:70px;border-radius:50%;background:conic-gradient(var(--rose) calc(var(--v)*1%),#efe4e6 0);display:grid;place-items:center;flex:none}
+  .r-ring i{width:56px;height:56px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-style:normal}
+  .r-ring .n{font-size:24px;font-weight:800;color:var(--mauve)}
+  .r-score .tx .l{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+  .r-score .tx .big{font-size:20px;font-weight:800;margin:3px 0 2px}
+  .r-score .tx .sm{font-size:12px;font-weight:600;color:var(--rose)}
+  .r-secl{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin:0 0 12px}
+  .tl{position:relative;padding-left:26px}
+  .tl:before{content:"";position:absolute;left:8px;top:6px;bottom:10px;width:2px;background:var(--line)}
+  .tli{position:relative;margin-bottom:16px}
+  .tli .dot{position:absolute;left:-26px;top:2px;width:18px;height:18px;border-radius:50%;background:var(--card);border:2px solid var(--rose);display:grid;place-items:center;font-size:9px}
+  .tli .tm{font-size:10.5px;font-weight:700;color:var(--mut);letter-spacing:.04em}
+  .tli .tt{font-size:14px;font-weight:800;margin:2px 0 1px}
+  .tli .ds{font-size:12px;font-weight:600;color:var(--mut)}
+  .tli .val{float:right;font-size:13px;font-weight:800;color:var(--mauve)}
+
+  /* ritual league */
+  .r-lhd{padding:6px 0 14px}
+  .r-lhd .k{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--rose)}
+  .r-lhd .tt{font-size:30px;font-weight:600;line-height:1;margin-top:4px}
+  .rl{display:flex;align-items:center;gap:13px;padding:12px 14px;border-radius:18px;background:var(--card);box-shadow:0 8px 24px -18px rgba(110,90,107,.5);margin-bottom:10px}
+  .rl.me{background:var(--mauve)}
+  .rl.me *{color:#fff}
+  .rl .rk{font-size:14px;font-weight:800;color:var(--mut);width:18px}
+  .rav{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#d8c3cf,#c08d86);display:grid;place-items:center;color:#fff;font-weight:800;font-size:13px}
+  .rl .nm{flex:1}
+  .rl .nm b{display:block;font-size:13.5px;font-weight:800}
+  .rl .nm span{font-size:11px;font-weight:600;color:var(--mut)}
+  .rl .sc{font-size:17px;font-weight:800;color:var(--mauve)}
+  .rl.me .sc{color:#fff}
+
+  /* ritual recap card */
+  .recap{background:linear-gradient(165deg,#7a6376,#5a4857);border-radius:26px;padding:22px 22px 24px;color:#fff;height:calc(100% - 20px);margin:10px 0;display:flex;flex-direction:column}
+  .recap .rk{font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.6)}
+  .recap .big{font-size:30px;line-height:1.02;font-weight:600;margin:8px 0 0}
+  .recap .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0}
+  .recap .st{background:rgba(255,255,255,.1);border-radius:16px;padding:13px 14px}
+  .recap .st .v{font-size:26px;font-weight:800;letter-spacing:-.02em}
+  .recap .st .l{font-size:10.5px;font-weight:700;color:rgba(255,255,255,.65);text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
+  .recap .out{margin-top:auto}
+  .recap .out .q{font-size:17px;font-weight:600;line-height:1.3}
+  .recap .shbtn{margin-top:16px;background:#fff;color:#5a4857;border-radius:14px;padding:13px;text-align:center;font-size:13px;font-weight:800}
+
+  /* ================= POP ================= */
+  .pop{--bg:#F4F2EC;--card:#FFFFFF;--ink:#17181D;--blue:#2C4BFF;--coral:#FF5B41;--yellow:#FFC93D;--green:#12B76A;--fg:#17181D;--mut:#8A8B92;--line:rgba(0,0,0,.07);--tabbg:rgba(255,255,255,.94);--tabtx:#BCBDC4;--tabon:#17181D;--fab:#2C4BFF;--fabtx:#fff;font-family:'Nunito',system-ui,sans-serif}
+  .pop .poster-bg{position:absolute;inset:0;background:#eceae3;background-image:radial-gradient(rgba(0,0,0,.05) 1px,transparent 0);background-size:11px 11px}
+  .fred{font-family:'Fredoka',system-ui,sans-serif}
+  .pop .cnt{padding:8px 18px 0;height:100%;overflow:hidden;background:#F4F2EC;background-image:radial-gradient(rgba(0,0,0,.035) 1px,transparent 0);background-size:12px 12px}
+  .po-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .po-hi{font-size:22px;font-weight:800;letter-spacing:-.02em}
+  .po-hi span{color:var(--blue)}
+  .po-str{background:var(--yellow);border-radius:14px;padding:6px 11px;font-size:13px;font-weight:800;color:#5a4300;display:flex;gap:5px;align-items:center}
+  .po-hero{background:var(--blue);border-radius:24px;padding:18px 20px;color:#fff;position:relative;overflow:hidden;margin-bottom:14px}
+  .po-hero .k{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;opacity:.75}
+  .po-hero .n{font-size:56px;font-weight:800;letter-spacing:-.03em;line-height:.95;margin:4px 0 2px;font-family:'Fredoka'}
+  .po-hero .up{font-size:13px;font-weight:800;background:rgba(255,255,255,.2);display:inline-block;padding:4px 10px;border-radius:20px}
+  .po-hero .blob{position:absolute;right:-24px;top:-24px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.12)}
+  .po-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+  .pc{background:var(--card);border-radius:20px;padding:14px;box-shadow:0 6px 18px -12px rgba(0,0,0,.3)}
+  .pc .em{font-size:26px}
+  .pc .v{font-size:22px;font-weight:800;margin-top:6px;letter-spacing:-.01em}
+  .pc .l{font-size:11.5px;font-weight:700;color:var(--mut)}
+  .pc .tag{font-size:10px;font-weight:800;padding:2px 8px;border-radius:20px;float:right}
+  .po-match{background:var(--ink);border-radius:22px;padding:15px 16px;color:#fff;display:flex;align-items:center;gap:12px}
+  .po-match .em{font-size:28px}
+  .po-match .t{flex:1}
+  .po-match .t b{font-size:13.5px;font-weight:800;display:block}
+  .po-match .t span{font-size:11.5px;font-weight:600;color:rgba(255,255,255,.6)}
+  .po-match .go{background:var(--coral);color:#fff;font-size:12px;font-weight:800;padding:8px 13px;border-radius:12px}
+
+  /* pop matchup chat */
+  .po-mtop{display:flex;align-items:center;gap:12px;padding:2px 2px 14px}
+  .po-mtop .av{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--coral),#ff8a6b);display:grid;place-items:center;color:#fff;font-weight:800}
+  .po-mtop .nm b{font-size:15px;font-weight:800;display:block}
+  .po-mtop .nm span{font-size:11.5px;font-weight:700;color:var(--green)}
+  .po-vscard{background:var(--card);border-radius:22px;padding:16px;margin-bottom:14px;box-shadow:0 8px 22px -14px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:space-around;text-align:center}
+  .po-vscard .side .n{font-size:30px;font-weight:800;font-family:'Fredoka';letter-spacing:-.02em}
+  .po-vscard .side .nm{font-size:11.5px;font-weight:700;color:var(--mut)}
+  .po-vscard .side.win .n{color:var(--blue)}
+  .po-vscard .vs{font-size:14px;font-weight:800;color:var(--coral)}
+  .po-vscard .lead{font-size:10px;font-weight:800;color:var(--green);background:rgba(18,183,106,.12);padding:3px 8px;border-radius:20px;margin-top:4px;display:inline-block}
+  .bub{max-width:76%;padding:10px 14px;border-radius:18px;font-size:13px;font-weight:600;margin-bottom:8px;line-height:1.35}
+  .bub.them{background:var(--card);color:var(--ink);border-bottom-left-radius:5px;box-shadow:0 4px 12px -8px rgba(0,0,0,.25)}
+  .bub.me{background:var(--blue);color:#fff;border-bottom-right-radius:5px;margin-left:auto}
+  .po-inp{position:absolute;left:16px;right:16px;bottom:80px;background:var(--card);border-radius:22px;padding:11px 14px;display:flex;gap:10px;align-items:center;box-shadow:0 8px 22px -12px rgba(0,0,0,.25)}
+  .po-inp .ph{flex:1;font-size:13px;color:var(--mut);font-weight:600}
+  .po-inp .s{width:32px;height:32px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:800}
+
+  /* pop trophies */
+  .po-thd{padding:4px 2px 12px}
+  .po-thd .tt{font-size:24px;font-weight:800;letter-spacing:-.02em}
+  .po-thd .ss{font-size:12.5px;font-weight:700;color:var(--mut)}
+  .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .trophy{background:var(--card);border-radius:20px;padding:16px 12px;text-align:center;box-shadow:0 6px 18px -12px rgba(0,0,0,.3);position:relative}
+  .trophy.lock{opacity:.5}
+  .trophy .em{font-size:38px}
+  .trophy .nm{font-size:12.5px;font-weight:800;margin-top:8px}
+  .trophy .ds{font-size:10.5px;font-weight:700;color:var(--mut);margin-top:2px}
+  .trophy .new{position:absolute;top:9px;right:9px;background:var(--coral);color:#fff;font-size:8.5px;font-weight:800;padding:2px 7px;border-radius:20px;letter-spacing:.04em}
+
+  /* ================= AURA (Apple-award direction: 1a + 1b) ================= */
+  .ada{--bg:#F1EADD;--card:#FBF7EF;--ink:#2B2622;--mut:#9A9083;--line:rgba(43,38,34,.09);--terra:#CE6D45;--sage:#7FA98A;--rose:#CE6D45;--mauve:#6E5A6B;font-family:'Hanken Grotesk',system-ui,sans-serif;color:var(--ink)}
+  .ada .serif{font-family:'Cormorant Garamond',Georgia,serif;font-style:italic}
+  .ada .poster-bg{position:absolute;inset:0;background:radial-gradient(85% 65% at 88% -8%,#f6ddc6,transparent 55%),radial-gradient(80% 60% at -5% 108%,#e8dcc6,transparent 60%),#efe6d6}
+  .dots{background-image:radial-gradient(rgba(43,38,34,.10) 1px,transparent 0);background-size:12px 12px}
+  .ad-cnt{padding:6px 20px 0;height:100%;overflow:hidden;display:flex;flex-direction:column}
+  .ad-top{display:flex;align-items:center;justify-content:space-between;padding:6px 2px 4px}
+  .ad-top .k{font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+  .ad-top .h{font-size:23px;line-height:1.02;margin-top:3px;font-weight:600}
+  .ad-face{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#e9cba8,#d6a074);display:grid;place-items:center;font-weight:800;color:#5a3d28;box-shadow:0 5px 14px -5px rgba(0,0,0,.35);border:2px solid #fff;flex:none}
+  .ad-ring{width:182px;height:182px;border-radius:50%;background:conic-gradient(from -90deg,#8B93D6,#7FA98A,#E5B45C,#E08862,#C58BA8,#8B93D6);display:grid;place-items:center;filter:drop-shadow(0 14px 30px rgba(206,109,69,.26));margin:6px auto 0}
+  .ad-ring i{width:148px;height:148px;border-radius:50%;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;font-style:normal}
+  .ad-ring .n{font-size:52px;font-weight:800;letter-spacing:-.03em;line-height:1;color:var(--ink)}
+  .ad-ring .l{font-size:9.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--mut);margin-top:6px}
+  .ad-ring.sm{width:106px;height:106px;filter:drop-shadow(0 8px 18px rgba(206,109,69,.22));margin:0}
+  .ad-ring.sm i{width:86px;height:86px}
+  .ad-ring.sm .n{font-size:30px}
+  .ad-ring.sm .l{display:none}
+  .ad-ring.op{filter:saturate(.3) drop-shadow(0 8px 16px rgba(43,38,34,.16))}
+  .ad-delta{text-align:center;font-size:12px;font-weight:700;color:var(--sage);margin:12px 0 14px}
+  .ad-mr{width:42px;height:42px;border-radius:50%;background:conic-gradient(var(--mc) calc(var(--v)*1%),rgba(43,38,34,.08) 0);display:grid;place-items:center}
+  .ad-mr i{width:33px;height:33px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-style:normal;font-weight:800;font-size:11px;color:var(--ink)}
+  .ad-ribbon{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:13px 15px;display:flex;align-items:center;gap:13px;box-shadow:0 14px 34px -24px rgba(43,38,34,.7)}
+  .ad-duo{display:flex;flex:none}
+  .ad-duo .a{width:34px;height:34px;border-radius:50%;border:2px solid var(--card);display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff}
+  .ad-duo .a+.a{margin-left:-12px}
+  .ad-ribbon .t{flex:1}
+  .ad-ribbon .t b{font-size:13px;font-weight:800;display:block}
+  .ad-ribbon .t span{font-size:11px;font-weight:600;color:var(--mut)}
+  .ad-arw{width:30px;height:30px;border-radius:50%;background:var(--terra);color:#fff;display:grid;place-items:center;flex:none}
+  .ad-nav{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;display:flex;align-items:center;gap:4px;background:rgba(251,247,239,.82);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.7);border-radius:26px;padding:7px;box-shadow:0 16px 40px -14px rgba(43,38,34,.45)}
+  .ad-nav a{width:48px;height:46px;border-radius:17px;display:grid;place-items:center;color:var(--mut)}
+  .ad-nav a.on{background:var(--ink);color:#F1EADD}
+  .ad-nav a svg{width:22px;height:22px}
+  .ad-mtop{display:flex;align-items:center;gap:12px;padding:2px 2px 14px}
+  .ad-mtop .icob{width:36px;height:36px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center}
+  .ad-mtop .icob svg{width:17px;height:17px;stroke:var(--ink)}
+  .ad-mtop .tt{font-size:16px;font-weight:800}
+  .ad-mtop .ss{font-size:11px;font-weight:600;color:var(--mut);margin-top:1px}
+  .ad-duel{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 18px}
+  .ad-duel .side{display:flex;flex-direction:column;align-items:center;gap:9px}
+  .ad-duel .nm{font-size:12.5px;font-weight:800}
+  .ad-duel .vs{display:flex;flex-direction:column;align-items:center;font-size:15px;font-weight:800;color:var(--terra)}
+  .ad-duel .vs span{font-size:10px;font-weight:800;color:var(--mut);letter-spacing:.06em;margin-top:3px}
+  .crow{display:flex;align-items:center;gap:10px;padding:12px 2px;border-bottom:1px solid var(--line)}
+  .crow .cn{flex:1;font-size:13px;font-weight:700}
+  .crow .cv{width:32px;text-align:center;font-size:13px;font-weight:800}
+  .crow .win{color:var(--sage)}.crow .lose{color:var(--mut)}
+  .cchip{font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:20px}
+  .cchip.w{background:rgba(127,169,138,.18);color:#5f8a6d}
+  .cchip.l{background:rgba(43,38,34,.05);color:var(--mut)}
+  .ad-nudge{margin-top:16px;display:flex;gap:9px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:11px 13px}
+  .ad-nudge .ph{flex:1;font-size:12.5px;color:var(--mut);font-weight:600}
+  .ad-nudge .snd{background:var(--terra);color:#fff;font-size:12px;font-weight:800;padding:8px 14px;border-radius:12px}
+  .ad-lhd{padding:8px 2px 14px}
+  .ad-lhd .k{font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--terra)}
+  .ad-lhd .tt{font-size:30px;font-weight:600;line-height:1;margin-top:3px}
+  .arow{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:var(--card);border:1px solid var(--line);margin-bottom:9px;box-shadow:0 10px 24px -22px rgba(43,38,34,.6)}
+  .arow.me{background:linear-gradient(120deg,rgba(206,109,69,.13),var(--card));border-color:rgba(206,109,69,.32)}
+  .arow .rk{width:16px;text-align:center;font-size:14px;font-weight:800;color:var(--mut)}
+  .arow.me .rk{color:var(--terra)}
+  .aav{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:12px}
+  .arow .nm{flex:1}
+  .arow .nm b{display:block;font-size:13.5px;font-weight:800}
+  .arow .nm span{font-size:11px;font-weight:600;color:var(--mut)}
+  .arow .sc{font-size:16px;font-weight:800}
+  .arow.me .sc{color:var(--terra)}
+  .ad-share{margin-top:12px;background:linear-gradient(120deg,#CE6D45,#c25f3c);border-radius:22px;padding:16px 18px;display:flex;align-items:center;gap:12px;color:#fff}
+  .ad-share .t{flex:1}
+  .ad-share .t b{font-size:14px;font-weight:800;display:block}
+  .ad-share .t span{font-size:11.5px;opacity:.85;font-weight:600}
+  .ad-share .b{background:#fff;color:var(--terra);font-size:12px;font-weight:800;padding:9px 15px;border-radius:13px;white-space:nowrap}
+  .orb-wrap{position:relative;width:200px;height:200px;margin:12px auto 4px}
+  .orb{width:200px;height:200px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#f6e0cb,#e3aa82 42%,#cf8fa0 70%,#9a8fc9);box-shadow:0 26px 52px -18px rgba(154,143,201,.55),inset 0 -20px 44px rgba(90,60,70,.22),inset 0 14px 34px rgba(255,255,255,.55)}
+  .orb-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-shadow:0 2px 12px rgba(80,55,80,.45)}
+  .orb-txt .n{font-size:58px;font-weight:800;letter-spacing:-.03em;line-height:1}
+  .orb-txt .l{font-size:9.5px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;opacity:.92;margin-top:5px}
+  .orb-wrap.sm{width:92px;height:92px;margin:0}
+  .orb-wrap.sm .orb{width:92px;height:92px;box-shadow:0 14px 26px -12px rgba(154,143,201,.5),inset 0 -12px 24px rgba(90,60,70,.2),inset 0 8px 18px rgba(255,255,255,.5)}
+  .orb-wrap.sm .orb-txt .n{font-size:26px}
+  .orb-wrap.sm .orb-txt .l{display:none}
+  .orb-wrap.op .orb{filter:saturate(.35) brightness(1.02)}
+  /* built-out 2b screens */
+  .scr-grid{display:flex;flex-wrap:wrap;gap:26px;margin-top:34px}
+  .grp{flex-basis:100%;font-size:11.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--terra);margin:16px 2px 0}
+  .ad-btn{background:var(--terra);color:#fff;font-size:14px;font-weight:800;padding:15px;border-radius:16px;text-align:center;box-shadow:0 12px 26px -10px rgba(206,109,69,.55)}
+  .ad-btn.ghost{background:transparent;color:var(--mut);box-shadow:none;font-weight:700;padding:12px}
+  .wl{height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:40px 30px 22px}
+  .wl .orb{width:152px;height:152px}
+  .wl h3{font-size:31px;font-weight:600;line-height:1.04;margin:28px 0 10px}
+  .wl p{font-size:13.5px;font-weight:500;color:var(--mut);line-height:1.5;margin:0 0 auto;max-width:230px}
+  .wl .cta{width:100%;margin-bottom:6px}
+  .ob-hd{padding:6px 2px 16px}
+  .ob-hd .k{font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--terra)}
+  .ob-hd .t{font-size:27px;font-weight:600;line-height:1.02;margin-top:4px}
+  .src{display:flex;align-items:center;gap:13px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px;margin-bottom:11px;box-shadow:0 10px 24px -22px rgba(43,38,34,.6)}
+  .src .ic{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font-size:20px;flex:none}
+  .src .t{flex:1}
+  .src .t b{font-size:14px;font-weight:800;display:block}
+  .src .t span{font-size:11.5px;font-weight:600;color:var(--mut)}
+  .tgl{width:46px;height:28px;border-radius:16px;background:#ded3c2;position:relative;flex:none}
+  .tgl.on{background:var(--sage)}
+  .tgl:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.2)}
+  .tgl.on:after{left:21px}
+  .done{font-size:11px;font-weight:800;color:var(--sage);display:flex;align-items:center;gap:4px}
+  .soon{font-size:10px;font-weight:800;color:var(--mut);background:rgba(43,38,34,.06);padding:4px 9px;border-radius:20px}
+  .chart{display:flex;align-items:flex-end;gap:7px;height:96px;padding:4px 2px 0}
+  .chart .bar{flex:1;border-radius:6px 6px 3px 3px;background:#8B93D6;opacity:.32}
+  .chart .bar.hi{opacity:1}
+  .statline{display:flex;justify-content:space-between;align-items:center;padding:12px 2px;border-bottom:1px solid var(--line);font-size:13px}
+  .statline b{font-weight:700}.statline .v{font-weight:800}
+  .meal{border-radius:20px;overflow:hidden;position:relative;height:186px;background:radial-gradient(120% 90% at 30% 20%,#f0c79a,#d9895f 60%,#b9663f);display:flex;align-items:flex-end;padding:12px}
+  .meal .shut{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.9);display:grid;place-items:center}
+  .meal .det{background:rgba(43,38,34,.62);backdrop-filter:blur(6px);color:#fff;font-size:10.5px;font-weight:800;padding:6px 11px;border-radius:20px;letter-spacing:.03em}
+  .chipwrap{display:flex;flex-wrap:wrap;gap:8px}
+  .fchip{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:7px 12px;font-size:12px;font-weight:700}
+  .fchip.add{background:rgba(206,109,69,.1);border-color:rgba(206,109,69,.3);color:var(--terra)}
+  .macro{display:flex;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 6px}
+  .macro div{flex:1;text-align:center;border-right:1px solid var(--line)}
+  .macro div:last-child{border:none}
+  .macro .v{font-size:18px;font-weight:800}
+  .macro .l{font-size:9.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin-top:2px}
+  .ad-tgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px}
+  .ad-tro{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px 6px;text-align:center;box-shadow:0 8px 20px -20px rgba(43,38,34,.6);position:relative}
+  .ad-tro.lock{opacity:.42}
+  .ad-tro .em{font-size:30px}
+  .ad-tro .nm{font-size:10.5px;font-weight:800;margin-top:7px;line-height:1.15}
+  .ad-tro .nw{position:absolute;top:8px;right:8px;background:var(--terra);color:#fff;font-size:7.5px;font-weight:800;padding:2px 6px;border-radius:20px;letter-spacing:.04em}
+  .streak-ban{background:linear-gradient(120deg,#E5B45C,#d89a3e);border-radius:18px;padding:14px 16px;color:#4a3410;font-weight:800;display:flex;align-items:center;gap:10px;margin-bottom:15px;font-size:14px}
+  .seg{display:flex;background:rgba(43,38,34,.06);border-radius:14px;padding:4px;margin-bottom:14px}
+  .seg a{flex:1;text-align:center;font-size:12px;font-weight:700;color:var(--mut);padding:8px;border-radius:11px}
+  .seg a.on{background:var(--card);color:var(--ink);box-shadow:0 2px 6px -2px rgba(0,0,0,.2)}
+  .dbub{max-width:78%;padding:10px 13px;border-radius:16px;font-size:12.5px;font-weight:600;margin-bottom:8px;line-height:1.35}
+  .dbub.them{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:5px}
+  .dbub.me{background:var(--terra);color:#fff;border-bottom-right-radius:5px;margin-left:auto}
+  .dbub.sys{background:rgba(127,169,138,.16);color:#5f8a6d;font-weight:800;font-size:11px;text-align:center;max-width:100%;border-radius:12px;letter-spacing:.02em}
+  .dhl{background:linear-gradient(135deg,#fbf7ef,#f2e7d6);border:1px solid var(--line);border-radius:16px;padding:12px 13px;display:flex;align-items:center;gap:11px;margin-bottom:10px;box-shadow:0 8px 20px -20px rgba(43,38,34,.6)}
+  .dhl .e{font-size:24px}
+  .dhl b{font-size:13px;font-weight:800;display:block}
+  .dhl span{font-size:11px;font-weight:600;color:var(--mut)}
+  .linkbox{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;margin-bottom:16px}
+  .linkbox .u{flex:1;font-size:12.5px;font-weight:700}
+  .linkbox .cp{color:var(--terra);font-weight:800;font-size:12px}
+  .inv-c{display:flex;align-items:center;gap:12px;padding:11px 2px}
+  .inv-c .t{flex:1}
+  .inv-c .t b{font-size:13.5px;font-weight:800;display:block}
+  .inv-c .t span{font-size:11px;font-weight:600;color:var(--mut)}
+  .inv-c .ib{background:rgba(206,109,69,.12);color:var(--terra);font-size:12px;font-weight:800;padding:8px 15px;border-radius:12px}
+  .recap2{background:linear-gradient(165deg,#CE6D45,#a58ec5);border-radius:24px;padding:22px 22px 20px;color:#fff;height:calc(100% - 20px);margin:10px 0;display:flex;flex-direction:column;text-align:center;align-items:center}
+  .recap2 .orb{width:92px;height:92px;box-shadow:0 12px 30px rgba(0,0,0,.25),inset 0 -12px 26px rgba(90,60,70,.28),inset 0 8px 20px rgba(255,255,255,.55)}
+  .recap2 .rk{font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;opacity:.82;margin-top:16px}
+  .recap2 .big{font-size:27px;font-weight:600;line-height:1.04;margin-top:8px;font-family:'Cormorant Garamond',serif;font-style:italic}
+  .recap2 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;margin:20px 0}
+  .recap2 .st{background:rgba(255,255,255,.16);border-radius:14px;padding:13px}
+  .recap2 .st .v{font-size:22px;font-weight:800}
+  .recap2 .st .l{font-size:9.5px;opacity:.85;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-top:2px}
+  .recap2 .sh{margin-top:auto;background:#fff;color:#b3532f;border-radius:14px;padding:13px;font-weight:800;font-size:13px;width:100%}
+  .prof-stats{display:flex;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:15px 6px;margin-bottom:16px}
+  .prof-stats div{flex:1;text-align:center;border-right:1px solid var(--line)}
+  .prof-stats div:last-child{border:none}
+  .prof-stats .v{font-size:21px;font-weight:800}
+  .prof-stats .l{font-size:9.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin-top:3px}
+  .setrow{display:flex;align-items:center;gap:13px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px 14px;margin-bottom:9px}
+  .setrow .ic{width:34px;height:34px;border-radius:10px;background:rgba(206,109,69,.12);display:grid;place-items:center;color:var(--terra);flex:none}
+  .setrow .ic svg{width:17px;height:17px}
+  .setrow .t{flex:1;font-size:13.5px;font-weight:700}
+  .setrow .cv{font-size:12px;color:var(--mut);font-weight:600}
+</style>
+</helmet>
+
+<section class="dv-turn" id="t3">
+  <div class="dv-thd"><a class="dv-tid" href="#t3">3</a><span class="dv-tname">2b built out — the full Aura app (home kept exactly as <a class="dv-oid" href="#2b">2b</a>)</span></div>
+  <div class="dv-opts">
+    <div class="dv-opt" id="3a">
+      <div class="dv-olabel"><a class="dv-oid" href="#3a">3a</a>The Aura app — onboarding, daily, and the 1v1 social layer</div>
+      <div class="dv-card poster ada" style="width:1024px">
+        <div class="poster-bg"></div>
+        <div style="position:relative">
+          <p class="p-kick" style="color:var(--terra)">2b · built out</p>
+          <h2 class="p-title" style="color:var(--ink);font-size:34px;font-weight:600"><span class="serif" style="font-size:56px">The whole app,</span><br>one warm system.</h2>
+          <p class="p-sub" style="color:#6a6055;font-weight:500">The orb aura and editorial timeline you loved, extended across onboarding, day detail, low-friction diet logging, and the full 1v1 league — chat, highlights, recap cards, trophies.</p>
+
+          <div class="scr-grid">
+
+            <div class="grp">Onboarding &amp; connect</div>
+
+            <!-- Welcome -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Welcome</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="wl">
+                  <div class="orb"></div>
+                  <h3 class="serif">Your health,<br>finally in one place.</h3>
+                  <p>Passively synced. Beautifully scored. Better with a rival.</p>
+                  <div class="ad-btn cta">Get started</div>
+                  <div class="ad-btn ghost">I already have an account</div>
+                </div></div>
+              </div></div>
+            </div>
+
+            <!-- Connect data -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Connect your data</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ob-hd"><div class="k">Step 2 of 3</div><div class="t serif">Connect your data</div></div>
+                  <div class="src"><div class="ic" style="background:#ffe0e4">❤️</div><div class="t"><b>Apple Health</b><span>Sleep, activity, heart</span></div><span class="done">✓ Synced</span></div>
+                  <div class="src"><div class="ic" style="background:#e6efe9">⌚</div><div class="t"><b>WHOOP</b><span>Recovery &amp; strain</span></div><div class="tgl on"></div></div>
+                  <div class="src"><div class="ic" style="background:#e7e8f6">📱</div><div class="t"><b>Screen Time</b><span>Daily digital load</span></div><div class="tgl on"></div></div>
+                  <div class="src"><div class="ic" style="background:#f3ecdd">💍</div><div class="t"><b>Oura Ring</b><span>Sleep &amp; readiness</span></div><span class="soon">Soon</span></div>
+                  <div class="src"><div class="ic" style="background:#eae7e0">🏃</div><div class="t"><b>Google Fit</b><span>Steps &amp; workouts</span></div><div class="tgl"></div></div>
+                  <div class="ad-btn" style="margin-top:6px">Continue</div>
+                </div></div>
+              </div></div>
+            </div>
+
+            <div class="grp">Your day</div>
+
+            <!-- Home (exactly 2b) -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Home · your daily aura</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">Apple Health · WHOOP</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ad-top"><div><div class="k">Wednesday · Jul 2</div><div class="h serif">Good morning, Maya.</div></div><div class="ad-face">M</div></div>
+                  <div class="orb-wrap"><div class="orb"></div><div class="orb-txt"><div class="n">847</div><div class="l">Today's aura</div></div></div>
+                  <div class="ad-delta" style="margin-bottom:16px">▲ 32 · you lead Jordan by 35</div>
+                  <p class="r-secl">Today so far</p>
+                  <div class="tl">
+                    <div class="tli"><div class="dot">🌙</div><span class="val" style="color:var(--terra)">7h 42m</span><div class="tm">6:48 AM</div><div class="tt">Woke rested</div><div class="ds">Deep sleep up 12 min</div></div>
+                    <div class="tli"><div class="dot">🚶</div><span class="val" style="color:var(--terra)">3.1 mi</span><div class="tm">8:15 AM</div><div class="tt">Morning walk</div><div class="ds">Zone 2 · 34 min</div></div>
+                    <div class="tli"><div class="dot">🥗</div><span class="val" style="color:var(--terra)">+ log</span><div class="tm">1:10 PM</div><div class="tt">Lunch photo</div><div class="ds">Tap to log a plate</div></div>
+                  </div>
+                </div></div>
+                <div class="ad-nav">
+                  <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+                </div>
+              </div></div>
+            </div>
+
+            <!-- Sleep detail -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Metric detail · Sleep</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ad-mtop">
+                    <div class="icob"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+                    <div><div class="tt">Sleep</div><div class="ss">Last night</div></div>
+                  </div>
+                  <div style="text-align:center;margin:2px 0 6px"><div style="font-size:54px;font-weight:800;letter-spacing:-.03em;color:#8B93D6;line-height:1">92</div><div style="font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-top:4px">Sleep score · 7h 42m</div></div>
+                  <p class="r-secl" style="margin-top:14px">Last 7 nights</p>
+                  <div class="chart">
+                    <div class="bar" style="height:58%"></div><div class="bar" style="height:71%"></div><div class="bar" style="height:52%"></div><div class="bar" style="height:80%"></div><div class="bar" style="height:66%"></div><div class="bar" style="height:74%"></div><div class="bar hi" style="height:96%"></div>
+                  </div>
+                  <div style="margin-top:16px">
+                    <div class="statline"><b>Deep sleep</b><span class="v">1h 34m</span></div>
+                    <div class="statline"><b>REM</b><span class="v">2h 05m</span></div>
+                    <div class="statline" style="border:none"><b>Resting HR</b><span class="v">52 bpm</span></div>
+                  </div>
+                  <div class="dbub sys" style="margin-top:14px">🌙 You beat Jordan on Sleep by +12 today</div>
+                </div></div>
+              </div></div>
+            </div>
+
+            <!-- Log a meal -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Diet · photo logging</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ad-mtop">
+                    <div class="icob"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+                    <div><div class="tt">Log lunch</div><div class="ss">Just snap it</div></div>
+                  </div>
+                  <div class="meal"><div class="shut"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#2B2622" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8l2-3h12l2 3"/><rect x="3" y="8" width="18" height="12" rx="3"/><circle cx="12" cy="14" r="3.4"/></svg></div><span class="det">✨ Detected in 0.4s</span></div>
+                  <p class="r-secl" style="margin:16px 0 10px">In your plate</p>
+                  <div class="chipwrap" style="margin-bottom:16px"><span class="fchip">Grilled salmon</span><span class="fchip">Quinoa</span><span class="fchip">Avocado</span><span class="fchip add">+ add item</span></div>
+                  <div class="macro">
+                    <div><div class="v">540</div><div class="l">Kcal</div></div>
+                    <div><div class="v">38g</div><div class="l">Protein</div></div>
+                    <div><div class="v">42g</div><div class="l">Carbs</div></div>
+                    <div><div class="v">22g</div><div class="l">Fat</div></div>
+                  </div>
+                  <div class="ad-btn" style="margin-top:14px">Add to today</div>
+                </div></div>
+              </div></div>
+            </div>
+
+            <div class="grp">The 1v1 social layer</div>
+
+            <!-- Duel -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Duel · head-to-head</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">Weekly duel</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ob-hd" style="text-align:center;padding-bottom:8px"><div class="k">Day 3 of 7 · pride only</div><div class="t serif">You vs Jordan</div></div>
+                  <div class="ad-duel" style="padding-top:6px">
+                    <div class="side"><div class="orb-wrap sm"><div class="orb"></div><div class="orb-txt"><div class="n">847</div></div></div><div class="nm">You</div></div>
+                    <div class="vs">VS<span>+35</span></div>
+                    <div class="side"><div class="orb-wrap sm op"><div class="orb"></div><div class="orb-txt"><div class="n">812</div></div></div><div class="nm">Jordan</div></div>
+                  </div>
+                  <div class="crow"><span class="cn">Sleep</span><span class="cv win">92</span><span class="cchip w">You win</span><span class="cv lose">80</span></div>
+                  <div class="crow"><span class="cn">Activity</span><span class="cv lose">78</span><span class="cchip l">Behind</span><span class="cv win">88</span></div>
+                  <div class="crow"><span class="cn">Recovery</span><span class="cv win">84</span><span class="cchip w">You win</span><span class="cv lose">72</span></div>
+                  <div class="crow"><span class="cn">Diet</span><span class="cv win">71</span><span class="cchip w">You win</span><span class="cv lose">64</span></div>
+                  <div class="crow" style="border:none"><span class="cn">Screen time</span><span class="cv lose">63</span><span class="cchip l">Behind</span><span class="cv win">79</span></div>
+                </div></div>
+                <div class="ad-nav">
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+                  <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+                </div>
+              </div></div>
+            </div>
+
+            <!-- Duel chat + highlights -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Chat &amp; highlights</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ad-mtop">
+                    <div class="icob"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+                    <div class="ad-duo"><span class="a" style="background:linear-gradient(135deg,#6E7BC0,#8B93D6)">J</span></div>
+                    <div style="margin-left:2px"><div class="tt">Jordan</div><div class="ss" style="color:var(--sage)">● dueling · day 3/7</div></div>
+                  </div>
+                  <div class="dhl"><span class="e">🌙</span><div><b>You won Sleep · +12</b><span>Auto-highlight · 7:02 AM</span></div></div>
+                  <div class="dbub them">no way you beat me on sleep again 😤</div>
+                  <div class="dbub me">8 hours. every night. stay mad</div>
+                  <div class="dbub them">recovery rematch this weekend?</div>
+                  <div class="dbub sys">Comeback alert — Jordan closed the gap to 35</div>
+                  <div class="ad-nudge" style="margin-top:12px"><span class="ph">Send a nudge…</span><span class="snd">Send</span></div>
+                </div></div>
+              </div></div>
+            </div>
+
+            <!-- Circle / league -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Your circle · standings</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">Week 14</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ad-lhd"><div class="k">Recovery Club · week 14</div><div class="tt serif">Your circle</div></div>
+                  <div class="seg"><a class="on">This week</a><a>All-time</a></div>
+                  <div class="arow me"><span class="rk">1</span><div class="aav" style="background:linear-gradient(135deg,#CE6D45,#e0906b)">M</div><div class="nm"><b>You</b><span>12-day streak · best sleep</span></div><span class="sc">5,942</span></div>
+                  <div class="arow"><span class="rk">2</span><div class="aav" style="background:linear-gradient(135deg,#6E7BC0,#8B93D6)">J</div><div class="nm"><b>Jordan</b><span>On a comeback</span></div><span class="sc">5,610</span></div>
+                  <div class="arow"><span class="rk">3</span><div class="aav" style="background:linear-gradient(135deg,#7FA98A,#9cc0a8)">K</div><div class="nm"><b>Mika</b><span>Longest move streak</span></div><span class="sc">5,488</span></div>
+                  <div class="arow"><span class="rk">4</span><div class="aav" style="background:linear-gradient(135deg,#C58BA8,#dca8c1)">S</div><div class="nm"><b>Sara</b><span>Rest day</span></div><span class="sc">5,201</span></div>
+                </div></div>
+                <div class="ad-nav">
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg></a>
+                  <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+                </div>
+              </div></div>
+            </div>
+
+            <!-- Invite -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Invite a rival</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ad-mtop">
+                    <div class="icob"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+                    <div><div class="tt">Invite</div><div class="ss">Duels need a rival</div></div>
+                  </div>
+                  <div style="text-align:center;margin:8px 0 20px">
+                    <div class="orb" style="width:96px;height:96px;margin:0 auto"></div>
+                    <h3 class="serif" style="font-size:27px;font-weight:600;margin:16px 0 6px">Bring a rival.</h3>
+                    <p style="font-size:13px;font-weight:500;color:var(--mut);margin:0 auto;max-width:210px;line-height:1.45">You both get a free month when they finish their first duel.</p>
+                  </div>
+                  <div class="linkbox"><span class="u">aura.app/m/maya-4f2</span><span class="cp">Copy</span></div>
+                  <p class="r-secl" style="margin-bottom:6px">From contacts</p>
+                  <div class="inv-c"><div class="aav" style="background:linear-gradient(135deg,#8B93D6,#a7aee0)">A</div><div class="t"><b>Alex Rivera</b><span>Also uses Apple Health</span></div><div class="ib">Invite</div></div>
+                  <div class="inv-c"><div class="aav" style="background:linear-gradient(135deg,#E5B45C,#efc984)">P</div><div class="t"><b>Priya N.</b><span>In 2 mutual circles</span></div><div class="ib">Invite</div></div>
+                </div></div>
+              </div></div>
+            </div>
+
+            <!-- Recap card -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Weekly recap · shareable</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body" style="padding:0 18px"><div class="recap2">
+                  <div class="orb"></div>
+                  <div class="rk">Week 14 · privacy-safe</div>
+                  <div class="big">You out-rested<br>the whole circle.</div>
+                  <div class="grid">
+                    <div class="st"><div class="v">5,942</div><div class="l">Weekly aura</div></div>
+                    <div class="st"><div class="v">#1</div><div class="l">Circle rank</div></div>
+                    <div class="st"><div class="v">7h 41m</div><div class="l">Avg sleep</div></div>
+                    <div class="st"><div class="v">12</div><div class="l">Day streak</div></div>
+                  </div>
+                  <div class="sh">Share recap card</div>
+                </div></div>
+              </div></div>
+            </div>
+
+            <!-- Trophies -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Trophies &amp; streaks</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ad-mtop">
+                    <div class="icob"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+                    <div><div class="tt">Trophy case</div><div class="ss">14 of 30 unlocked</div></div>
+                  </div>
+                  <div class="streak-ban">🔥 <span>12-day streak · your longest yet</span></div>
+                  <div class="ad-tgrid">
+                    <div class="ad-tro"><span class="nw">NEW</span><div class="em">🏆</div><div class="nm">Duel Winner</div></div>
+                    <div class="ad-tro"><div class="em">🌙</div><div class="nm">Sleep King</div></div>
+                    <div class="ad-tro"><span class="nw">NEW</span><div class="em">⚡</div><div class="nm">Comeback</div></div>
+                    <div class="ad-tro"><div class="em">🥗</div><div class="nm">Clean Week</div></div>
+                    <div class="ad-tro lock"><div class="em">🥇</div><div class="nm">Champion</div></div>
+                    <div class="ad-tro lock"><div class="em">💎</div><div class="nm">Perfect Week</div></div>
+                    <div class="ad-tro"><div class="em">📵</div><div class="nm">Log Off</div></div>
+                    <div class="ad-tro lock"><div class="em">🐉</div><div class="nm">100 Days</div></div>
+                    <div class="ad-tro lock"><div class="em">👑</div><div class="nm">Season MVP</div></div>
+                  </div>
+                </div></div>
+              </div></div>
+            </div>
+
+            <!-- Profile -->
+            <div class="p-col"><div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">You · profile</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div style="text-align:center;margin:12px 0 18px">
+                    <div class="ad-face" style="width:76px;height:76px;font-size:28px;margin:0 auto">M</div>
+                    <div style="font-size:20px;font-weight:800;margin-top:12px">Maya Chen</div>
+                    <div style="font-size:12px;font-weight:700;color:var(--terra);margin-top:2px">Recovery Club · Rank #1</div>
+                  </div>
+                  <div class="prof-stats">
+                    <div><div class="v">12</div><div class="l">Streak</div></div>
+                    <div><div class="v">23</div><div class="l">Duels won</div></div>
+                    <div><div class="v">14</div><div class="l">Trophies</div></div>
+                  </div>
+                  <div class="setrow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-8-8"/><path d="M12 7v5l3 2"/></svg></div><div class="t">Connected sources</div><span class="cv">3 active</span></div>
+                  <div class="setrow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 8 2 8H4s2-2 2-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></div><div class="t">Notifications</div><span class="cv">On</span></div>
+                  <div class="setrow"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 5-3 7-7 9-4-2-7-4-7-9V6z"/></svg></div><div class="t">Privacy &amp; sharing</div><span class="cv">Friends</span></div>
+                  <div class="setrow" style="margin-bottom:0"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .8-1 1.7"/><path d="M12 17h.01"/></svg></div><div class="t">Help &amp; support</div></div>
+                </div></div>
+                <div class="ad-nav">
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+                  <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+                </div>
+              </div></div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+      <p class="dv-next">Try next: "make <a class="dv-oid" href="#3a">3a</a> a working prototype with real navigation" · "add a signature aura-building animation on the home orb" · "tweak the palette warmer / cooler" · "design the empty states &amp; first-duel invite moment"</p>
+    </div>
+  </div>
+</section>
+<section class="dv-turn" id="t2">
+  <div class="dv-thd"><a class="dv-tid" href="#t2">2</a><span class="dv-tname">Award direction — <a class="dv-oid" href="#1a">1a</a> competitiveness + <a class="dv-oid" href="#1b">1b</a> warmth, pushed to ADA craft</span></div>
+  <div class="dv-opts">
+
+    <!-- ============ 2a AURA (full flow) ============ -->
+    <div class="dv-opt" id="2a">
+      <div class="dv-olabel"><a class="dv-oid" href="#2a">2a</a>Aura — warm materials, soft depth, one signature ring. Beautiful yet instantly legible.</div>
+      <div class="dv-card poster ada" style="width:1024px">
+        <div class="poster-bg"></div>
+        <div style="position:relative">
+          <p class="p-kick" style="color:var(--terra)">Direction 02 · Aura</p>
+          <h2 class="p-title" style="color:var(--ink);font-size:34px;font-weight:600"><span class="serif" style="font-size:58px">A scoreboard</span> that feels<br><span class="serif" style="font-size:58px">like a sanctuary.</span></h2>
+          <p class="p-sub" style="color:#6a6055;font-weight:500">Warm paper, tactile depth, and a single living <b>Aura ring</b> — the whole day at a glance. Competition is present but calm: soft head-to-heads, gentle nudges, a circle instead of a ladder. Detail-obsessed and native to iOS.</p>
+
+          <div class="p-row">
+            <!-- home -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Your daily aura</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">Apple Health · WHOOP</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ad-top">
+                    <div><div class="k">Wednesday · Jul 2</div><div class="h serif">Good morning, Maya.</div></div>
+                    <div class="ad-face">M</div>
+                  </div>
+                  <div class="ad-ring"><i><div class="n">847</div><div class="l">Today's aura</div></i></div>
+                  <div class="ad-delta">▲ 32 from yesterday · top 4% in your circle</div>
+                  <div class="mrow">
+                    <div class="mini"><div class="ad-mr" style="--v:92;--mc:#8B93D6"><i>92</i></div><span>Sleep</span></div>
+                    <div class="mini"><div class="ad-mr" style="--v:78;--mc:#E08862"><i>78</i></div><span>Move</span></div>
+                    <div class="mini"><div class="ad-mr" style="--v:84;--mc:#7FA98A"><i>84</i></div><span>Recov</span></div>
+                    <div class="mini"><div class="ad-mr" style="--v:71;--mc:#E5B45C"><i>71</i></div><span>Diet</span></div>
+                    <div class="mini"><div class="ad-mr" style="--v:63;--mc:#C58BA8"><i>63</i></div><span>Screen</span></div>
+                  </div>
+                  <div class="ad-ribbon" style="margin-top:auto;margin-bottom:92px">
+                    <div class="ad-duo"><span class="a" style="background:linear-gradient(135deg,#CE6D45,#e0906b)">M</span><span class="a" style="background:linear-gradient(135deg,#6E7BC0,#8B93D6)">J</span></div>
+                    <div class="t"><b>You lead Jordan by 35</b><span>Weekly duel · day 3 of 7</span></div>
+                    <div class="ad-arw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div>
+                  </div>
+                </div></div>
+                <div class="ad-nav">
+                  <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+                </div>
+              </div></div>
+            </div>
+
+            <!-- matchup -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">The head-to-head</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">Weekly duel</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ad-mtop">
+                    <div class="icob"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+                    <div><div class="tt serif" style="font-style:normal;font-family:'Hanken Grotesk'">Weekly Duel</div><div class="ss">Day 3 of 7 · pride only</div></div>
+                  </div>
+                  <div class="ad-duel">
+                    <div class="side"><div class="ad-ring sm"><i><div class="n">847</div></i></div><div class="nm">You</div></div>
+                    <div class="vs">VS<span>+35</span></div>
+                    <div class="side"><div class="ad-ring sm op"><i><div class="n" style="color:var(--mut)">812</div></i></div><div class="nm">Jordan</div></div>
+                  </div>
+                  <div class="crow"><span class="cn">Sleep</span><span class="cv win">92</span><span class="cchip w">You win</span><span class="cv lose">80</span></div>
+                  <div class="crow"><span class="cn">Activity</span><span class="cv lose">78</span><span class="cchip l">Behind</span><span class="cv win">88</span></div>
+                  <div class="crow"><span class="cn">Recovery</span><span class="cv win">84</span><span class="cchip w">You win</span><span class="cv lose">72</span></div>
+                  <div class="crow"><span class="cn">Diet</span><span class="cv win">71</span><span class="cchip w">You win</span><span class="cv lose">64</span></div>
+                  <div class="crow" style="border:none"><span class="cn">Screen time</span><span class="cv lose">63</span><span class="cchip l">Behind</span><span class="cv win">79</span></div>
+                  <div class="ad-nudge"><span class="ph">Send Jordan a nudge…</span><span class="snd">Send</span></div>
+                </div></div>
+              </div></div>
+            </div>
+
+            <!-- league / circle -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Your circle + recap</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">Week 14</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ad-lhd"><div class="k">Recovery Club · week 14</div><div class="tt serif">Your circle</div></div>
+                  <div class="arow me"><span class="rk">1</span><div class="aav" style="background:linear-gradient(135deg,#CE6D45,#e0906b)">M</div><div class="nm"><b>You</b><span>12-day streak · best sleep</span></div><span class="sc">5,942</span></div>
+                  <div class="arow"><span class="rk">2</span><div class="aav" style="background:linear-gradient(135deg,#6E7BC0,#8B93D6)">J</div><div class="nm"><b>Jordan</b><span>On a comeback</span></div><span class="sc">5,610</span></div>
+                  <div class="arow"><span class="rk">3</span><div class="aav" style="background:linear-gradient(135deg,#7FA98A,#9cc0a8)">K</div><div class="nm"><b>Mika</b><span>Longest move streak</span></div><span class="sc">5,488</span></div>
+                  <div class="arow"><span class="rk">4</span><div class="aav" style="background:linear-gradient(135deg,#C58BA8,#dca8c1)">S</div><div class="nm"><b>Sara</b><span>Rest day</span></div><span class="sc">5,201</span></div>
+                  <div class="ad-share dots">
+                    <div class="t"><b>Your week, wrapped</b><span>Privacy-safe recap card ready</span></div>
+                    <div class="b">Share</div>
+                  </div>
+                </div></div>
+                <div class="ad-nav">
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg></a>
+                  <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+                </div>
+              </div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 2b AURA ORB (alt signature) ============ -->
+    <div class="dv-opt" id="2b">
+      <div class="dv-olabel"><a class="dv-oid" href="#2b">2b</a>Alt signature — the aura as a dreamy gradient orb, over an editorial timeline (more <a class="dv-oid" href="#1b">1b</a>)</div>
+      <div class="dv-card poster ada" style="width:392px">
+        <div class="poster-bg"></div>
+        <div style="position:relative">
+          <p class="p-kick" style="color:var(--terra)">Signature study</p>
+          <h2 class="p-title" style="color:var(--ink);font-size:26px;font-weight:600"><span class="serif" style="font-size:38px">The orb</span></h2>
+          <div class="p-row" style="margin-top:22px">
+            <div class="p-col">
+              <div class="phone"><div class="island"></div><div class="screen ada">
+                <div class="sb"><span>9:41</span><span class="r">Apple Health · WHOOP</span></div>
+                <div class="body"><div class="ad-cnt">
+                  <div class="ad-top">
+                    <div><div class="k">Wednesday · Jul 2</div><div class="h serif">Good morning, Maya.</div></div>
+                    <div class="ad-face">M</div>
+                  </div>
+                  <div class="orb-wrap"><div class="orb"></div><div class="orb-txt"><div class="n">847</div><div class="l">Today's aura</div></div></div>
+                  <div class="ad-delta" style="margin-bottom:16px">▲ 32 · you lead Jordan by 35</div>
+                  <p class="r-secl">Today so far</p>
+                  <div class="tl">
+                    <div class="tli"><div class="dot">🌙</div><span class="val" style="color:var(--terra)">7h 42m</span><div class="tm">6:48 AM</div><div class="tt">Woke rested</div><div class="ds">Deep sleep up 12 min</div></div>
+                    <div class="tli"><div class="dot">🚶</div><span class="val" style="color:var(--terra)">3.1 mi</span><div class="tm">8:15 AM</div><div class="tt">Morning walk</div><div class="ds">Zone 2 · 34 min</div></div>
+                    <div class="tli"><div class="dot">🥗</div><span class="val" style="color:var(--terra)">+ log</span><div class="tm">1:10 PM</div><div class="tt">Lunch photo</div><div class="ds">Tap to log a plate</div></div>
+                  </div>
+                </div></div>
+                <div class="ad-nav">
+                  <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+                  <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+                </div>
+              </div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <p class="dv-next">Try next: "go with <a class="dv-oid" href="#2a">2a</a> — build the onboarding + connect-data flow" · "use <a class="dv-oid" href="#2b">2b</a>'s orb inside <a class="dv-oid" href="#2a">2a</a>" · "add motion / a signature loading moment" · "make it a working prototype"</p>
+</section>
+<section class="dv-turn" id="t1">
+  <div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Three directions — health league app</span></div>
+  <div class="dv-opts">
+
+    <!-- ============ 1a ARENA ============ -->
+    <div class="dv-opt" id="1a">
+      <div class="dv-olabel"><a class="dv-oid" href="#1a">1a</a>Arena — dark, competitive, matchup-first (Whoop × sports betting energy)</div>
+      <div class="dv-card poster arena" style="width:1024px">
+        <div class="poster-bg"></div>
+        <div style="position:relative">
+          <p class="p-kick" style="color:var(--lime)">Direction 01 · Arena</p>
+          <h2 class="p-title" style="font-size:52px;font-weight:900;letter-spacing:-.03em;color:var(--fg)">Turn your health into<br>a sport you win.</h2>
+          <p class="p-sub" style="color:var(--mut)">High-contrast dark UI, one loud accent, oversized numbers. Every screen is a scoreboard — your score, the head-to-head, the standings. Built to screenshot and post.</p>
+
+          <div class="p-row">
+            <!-- screen 1: score home -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:var(--fg);font-weight:800;font-size:15px">Daily health score</span></div>
+              <div class="phone"><div class="island"></div><div class="screen arena">
+                <div class="sb"><span>9:41</span><span class="r">Apple Health · WHOOP</span></div>
+                <div class="body"><div class="cnt">
+                  <div class="a-top">
+                    <div><div class="a-lab">Wednesday</div><div class="a-date">Jul 2</div></div>
+                    <div class="streak">🔥 <b>12</b> day streak</div>
+                  </div>
+                  <div class="bigring" style="--v:85"><i><div class="n">847</div><div class="l">HEALTH SCORE</div></i></div>
+                  <p class="delta">▲ 32 vs yesterday · top 4% of your league</p>
+                  <div class="mrow">
+                    <div class="mini"><div class="mring" style="--v:92;--mc:var(--lime)"><i>92</i></div><span>Sleep</span></div>
+                    <div class="mini"><div class="mring" style="--v:78;--mc:var(--lime)"><i>78</i></div><span>Move</span></div>
+                    <div class="mini"><div class="mring" style="--v:84;--mc:var(--lime)"><i>84</i></div><span>Recov</span></div>
+                    <div class="mini"><div class="mring" style="--v:71;--mc:var(--mag)"><i>71</i></div><span>Diet</span></div>
+                    <div class="mini"><div class="mring" style="--v:63;--mc:var(--mag)"><i>63</i></div><span>Screen</span></div>
+                  </div>
+                  <div class="a-vs">
+                    <div class="hd"><span class="t">Live matchup · Day 3/7</span><span class="st">You're ahead</span></div>
+                    <div class="duel">
+                      <div class="p"><div class="av me">YOU</div><div class="nm">You</div><div class="sc">847</div></div>
+                      <div class="vs">VS</div>
+                      <div class="p"><div class="av">JD</div><div class="nm">Jordan</div><div class="sc" style="color:var(--mut)">812</div></div>
+                    </div>
+                    <div class="barwrap"><b style="width:51%;background:var(--lime)"></b><b style="width:49%;background:var(--mag)"></b></div>
+                  </div>
+                </div></div>
+                <div class="tabbar">
+                  <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Today</div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg>League</div>
+                  <div class="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>Feed</div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>You</div>
+                </div>
+              </div></div>
+            </div>
+
+            <!-- screen 2: matchup -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:var(--fg);font-weight:800;font-size:15px">1v1 head-to-head</span></div>
+              <div class="phone"><div class="island"></div><div class="screen arena">
+                <div class="sb"><span>9:41</span><span class="r">▲▲▲ ᯤ 100</span></div>
+                <div class="body"><div class="cnt">
+                  <div class="a-mtop">
+                    <div class="icob"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+                    <div><div class="tt">Weekly Duel</div><div class="ss">Day 3 of 7 · $0 · pride only</div></div>
+                  </div>
+                  <div class="headto">
+                    <div class="side"><div class="av big me">YOU</div><div class="big-sc" style="color:var(--lime)">847</div><div class="nm">You</div></div>
+                    <div class="mid"><div class="v">VS</div><div class="d">+35 LEAD</div></div>
+                    <div class="side"><div class="av big">JD</div><div class="big-sc" style="color:var(--mut)">812</div><div class="nm">Jordan</div></div>
+                  </div>
+                  <div class="catrow"><span class="cn">Sleep</span><span class="cv win">92</span><span class="chip w">Win</span><span class="cv lose">80</span></div>
+                  <div class="catrow"><span class="cn">Activity</span><span class="cv lose">78</span><span class="chip l">Lost</span><span class="cv win">88</span></div>
+                  <div class="catrow"><span class="cn">Recovery</span><span class="cv win">84</span><span class="chip w">Win</span><span class="cv lose">72</span></div>
+                  <div class="catrow"><span class="cn">Diet</span><span class="cv win">71</span><span class="chip w">Win</span><span class="cv lose">64</span></div>
+                  <div class="catrow" style="border:none"><span class="cn">Screen time</span><span class="cv lose">63</span><span class="chip l">Lost</span><span class="cv win">79</span></div>
+                  <div class="jab"><span class="ph">Send Jordan a jab…</span><span class="snd">Send</span></div>
+                </div></div>
+              </div></div>
+            </div>
+
+            <!-- screen 3: league -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:var(--fg);font-weight:800;font-size:15px">League standings</span></div>
+              <div class="phone"><div class="island"></div><div class="screen arena">
+                <div class="sb"><span>9:41</span><span class="r">▲▲▲ ᯤ 100</span></div>
+                <div class="body"><div class="cnt">
+                  <div class="a-lhd"><div class="tt">The Recovery Club</div><div class="ss">Week 14 · 6 players</div></div>
+                  <div style="margin:14px 0">
+                    <div class="lrow top"><span class="lrank">1</span><div class="av me" style="width:34px;height:34px;font-size:12px">YOU</div><span class="nm">You</span><span class="sc">5,942</span><span class="tr">🏆</span></div>
+                    <div class="lrow"><span class="lrank">2</span><div class="av" style="width:34px;height:34px;font-size:12px">JD</div><span class="nm">Jordan</span><span class="sc">5,610</span><span class="tr">🥈</span></div>
+                    <div class="lrow"><span class="lrank">3</span><div class="av" style="width:34px;height:34px;font-size:12px">MK</div><span class="nm">Mika</span><span class="sc">5,488</span><span class="tr">🥉</span></div>
+                    <div class="lrow"><span class="lrank">4</span><div class="av" style="width:34px;height:34px;font-size:12px">SR</div><span class="nm">Sarah</span><span class="sc">5,201</span></div>
+                    <div class="lrow"><span class="lrank">5</span><div class="av" style="width:34px;height:34px;font-size:12px">Td</div><span class="nm">Theo</span><span class="sc">4,930</span></div>
+                  </div>
+                  <div class="promo"><div class="t">Invite a friend to the league before Sunday</div><div class="b">Invite</div></div>
+                </div></div>
+                <div class="tabbar">
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Today</div>
+                  <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg>League</div>
+                  <div class="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>Feed</div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>You</div>
+                </div>
+              </div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 1b RITUAL ============ -->
+    <div class="dv-opt" id="1b">
+      <div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>Ritual — soft editorial wellness, timeline-first (calm, premium, screenshot-pretty)</div>
+      <div class="dv-card poster ritual" style="width:1024px">
+        <div class="poster-bg"></div>
+        <div style="position:relative">
+          <p class="p-kick" style="color:#5a4857">Direction 02 · Ritual</p>
+          <h2 class="p-title" style="color:#3a2f38;font-size:30px;font-weight:700"><span class="serif" style="font-size:56px;font-weight:600">A calmer way</span><br><span class="serif" style="font-size:56px;font-weight:600">to keep score.</span></h2>
+          <p class="p-sub" style="color:#5a4857">Warm neutrals, editorial serif, a gentle daily timeline. Competition lives here too — but framed as a circle of friends, not a scoreboard. Premium, quiet, deeply shareable.</p>
+
+          <div class="p-row">
+            <!-- timeline home -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:#3a2f38;font-weight:800;font-size:15px">Your daily timeline</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ritual">
+                <div class="sb" style="color:#fff"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="r-head" style="margin-top:-4px">
+                  <div style="font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;opacity:.7">Wednesday, Jul 2</div>
+                  <h3 class="r-hi serif">Good rhythm today,<br><b>Maya.</b></h3>
+                  <div class="r-week">
+                    <div class="r-day"><span>M</span><div class="d">30</div></div>
+                    <div class="r-day"><span>T</span><div class="d">1</div></div>
+                    <div class="r-day on"><span>W</span><div class="d">2</div></div>
+                    <div class="r-day"><span>T</span><div class="d">3</div></div>
+                    <div class="r-day"><span>F</span><div class="d">4</div></div>
+                    <div class="r-day"><span>S</span><div class="d">5</div></div>
+                    <div class="r-day"><span>S</span><div class="d">6</div></div>
+                  </div>
+                </div>
+                <div class="body"><div class="r-cnt">
+                  <div class="r-score">
+                    <div class="r-ring" style="--v:84"><i><div class="n">84</div></i></div>
+                    <div class="tx"><div class="l">Today's rhythm</div><div class="big">Balanced</div><div class="sm">▲ 6 from your average</div></div>
+                  </div>
+                  <p class="r-secl">Today so far</p>
+                  <div class="tl">
+                    <div class="tli"><div class="dot">🌙</div><span class="val">7h 42m</span><div class="tm">6:48 AM</div><div class="tt">Woke rested</div><div class="ds">Deep sleep up 12 min</div></div>
+                    <div class="tli"><div class="dot">🚶</div><span class="val">3.1 mi</span><div class="tm">8:15 AM</div><div class="tt">Morning walk</div><div class="ds">Zone 2 · 34 min</div></div>
+                    <div class="tli"><div class="dot">🥗</div><span class="val">+ log</span><div class="tm">1:10 PM</div><div class="tt">Lunch photo</div><div class="ds">Tap to log a plate</div></div>
+                  </div>
+                </div></div>
+                <div class="tabbar">
+                  <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Today</div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><circle cx="16" cy="9" r="2.6"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M14 20a5 5 0 0 1 6.5-4.8"/></svg>Circle</div>
+                  <div class="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M12 13v4M8 21h8"/></svg>League</div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>You</div>
+                </div>
+              </div></div>
+            </div>
+
+            <!-- league circle -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:#3a2f38;font-weight:800;font-size:15px">Your circle</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ritual">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="r-cnt" style="padding-top:14px">
+                  <div class="r-lhd"><div class="k">Week 14</div><div class="tt serif">Your circle</div></div>
+                  <div class="rl me"><span class="rk">1</span><div class="rav" style="background:#fff;color:var(--mauve)">MA</div><div class="nm"><b>You</b><span>Longest streak · 12 days</span></div><span class="sc">642</span></div>
+                  <div class="rl"><span class="rk">2</span><div class="rav">EL</div><div class="nm"><b>Elena</b><span>Best sleep this week</span></div><span class="sc">618</span></div>
+                  <div class="rl"><span class="rk">3</span><div class="rav">JO</div><div class="nm"><b>Jordan</b><span>On a comeback</span></div><span class="sc">601</span></div>
+                  <div class="rl"><span class="rk">4</span><div class="rav">SR</div><div class="nm"><b>Sara</b><span>Rest day</span></div><span class="sc">574</span></div>
+                  <div style="margin-top:16px;text-align:center;background:var(--card);border-radius:18px;padding:16px;box-shadow:0 8px 24px -18px rgba(110,90,107,.5)">
+                    <div style="font-size:13px;font-weight:800;color:var(--mauve)">Invite someone to your circle</div>
+                    <div style="font-size:12px;font-weight:600;color:var(--mut);margin-top:3px">Circles feel best at 4–8 people</div>
+                  </div>
+                </div></div>
+                <div class="tabbar">
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Today</div>
+                  <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><circle cx="16" cy="9" r="2.6"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M14 20a5 5 0 0 1 6.5-4.8"/></svg>Circle</div>
+                  <div class="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M12 13v4M8 21h8"/></svg>League</div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>You</div>
+                </div>
+              </div></div>
+            </div>
+
+            <!-- recap card -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:#3a2f38;font-weight:800;font-size:15px">Shareable weekly recap</span></div>
+              <div class="phone"><div class="island"></div><div class="screen ritual">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body" style="padding:0 18px"><div class="recap">
+                  <div class="rk">Week 14 recap · privacy-safe</div>
+                  <div class="big serif">You out-rested<br>the whole circle.</div>
+                  <div class="grid">
+                    <div class="st"><div class="v">642</div><div class="l">Weekly score</div></div>
+                    <div class="st"><div class="v">#1</div><div class="l">Circle rank</div></div>
+                    <div class="st"><div class="v">7h 41m</div><div class="l">Avg sleep</div></div>
+                    <div class="st"><div class="v">12</div><div class="l">Day streak</div></div>
+                  </div>
+                  <div class="out">
+                    <div class="q serif">"Beat Jordan by 41 with a Sunday comeback."</div>
+                    <div class="shbtn">Share recap card</div>
+                  </div>
+                </div></div>
+              </div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 1c POP ============ -->
+    <div class="dv-opt" id="1c">
+      <div class="dv-olabel"><a class="dv-oid" href="#1c">1c</a>Pop — playful, bright, sticker-y (Gen-Z viral, trash-talk & trophies)</div>
+      <div class="dv-card poster pop" style="width:1024px">
+        <div class="poster-bg"></div>
+        <div style="position:relative">
+          <p class="p-kick" style="color:var(--blue)">Direction 03 · Pop</p>
+          <h2 class="p-title fred" style="font-size:52px;font-weight:700;letter-spacing:-.02em;color:var(--ink)">Health, but make it<br><span style="color:var(--blue)">a group chat.</span></h2>
+          <p class="p-sub" style="color:#4a4b52;font-weight:600">Clean paper background, chunky rounded type, punchy color pops and cut-out stickers. Chat-native trash talk, trophy stickers, and cards begging to be posted to a story.</p>
+
+          <div class="p-row">
+            <!-- home -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Playful daily home</span></div>
+              <div class="phone"><div class="island"></div><div class="screen pop">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="cnt">
+                  <div class="po-top">
+                    <div class="po-hi fred">Hey Alex <span>👋</span></div>
+                    <div class="po-str">🔥 12</div>
+                  </div>
+                  <div class="po-hero">
+                    <div class="blob"></div>
+                    <div class="k">Today's score</div>
+                    <div class="n">847</div>
+                    <div class="up">▲ 32 · beating Jordan by 35</div>
+                  </div>
+                  <div class="po-cards">
+                    <div class="pc"><span class="tag" style="background:rgba(18,183,106,.14);color:var(--green)">Great</span><div class="em">😴</div><div class="v">7h 42m</div><div class="l">Sleep</div></div>
+                    <div class="pc"><span class="tag" style="background:rgba(18,183,106,.14);color:var(--green)">On track</span><div class="em">🏃</div><div class="v">9,240</div><div class="l">Steps</div></div>
+                    <div class="pc"><span class="tag" style="background:rgba(255,201,61,.22);color:#8a6a00">Log it</span><div class="em">🥗</div><div class="v">2 / 3</div><div class="l">Meals</div></div>
+                    <div class="pc"><span class="tag" style="background:rgba(255,91,65,.14);color:var(--coral)">High</span><div class="em">📱</div><div class="v">4h 10m</div><div class="l">Screen</div></div>
+                  </div>
+                  <div class="po-match"><span class="em">⚔️</span><div class="t"><b>Duel vs Jordan</b><span>Day 3 of 7 · you're winning</span></div><span class="go">Open</span></div>
+                </div></div>
+                <div class="tabbar">
+                  <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Home</div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12 7.7L4 20l1-4.2A8.5 8.5 0 1 1 21 11.5Z"/></svg>Duels</div>
+                  <div class="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M12 13v4M8 21h8"/></svg>Trophies</div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>You</div>
+                </div>
+              </div></div>
+            </div>
+
+            <!-- matchup + chat -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Duel + trash talk</span></div>
+              <div class="phone"><div class="island"></div><div class="screen pop">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="cnt">
+                  <div class="po-mtop">
+                    <div class="av">J</div>
+                    <div class="nm"><b>Jordan</b><span>● dueling · day 3/7</span></div>
+                  </div>
+                  <div class="po-vscard">
+                    <div class="side win"><div class="n fred">847</div><div class="nm">You</div><div class="lead">+35 ahead</div></div>
+                    <div class="vs fred">VS</div>
+                    <div class="side"><div class="n fred" style="color:var(--mut)">812</div><div class="nm">Jordan</div></div>
+                  </div>
+                  <div class="bub them">no way you beat me on sleep again 😤</div>
+                  <div class="bub me">8 hours. every night. stay mad 😎</div>
+                  <div class="bub them">recovery rematch this weekend?</div>
+                  <div class="bub me" style="background:var(--green)">Auto-recap: You won Sleep 🌙 +12</div>
+                </div></div>
+                <div class="po-inp"><span class="ph">Send a jab…</span><span class="s">↑</span></div>
+              </div></div>
+            </div>
+
+            <!-- trophies -->
+            <div class="p-col">
+              <div class="p-cap"><span style="color:var(--ink);font-weight:800;font-size:15px">Trophy stickers</span></div>
+              <div class="phone"><div class="island"></div><div class="screen pop">
+                <div class="sb"><span>9:41</span><span class="r">ᯤ 100</span></div>
+                <div class="body"><div class="cnt">
+                  <div class="po-thd"><div class="tt fred">Trophy case</div><div class="ss">14 of 30 unlocked</div></div>
+                  <div class="tgrid">
+                    <div class="trophy"><span class="new">NEW</span><div class="em">🏆</div><div class="nm">Duel Winner</div><div class="ds">Won 5 duels</div></div>
+                    <div class="trophy"><div class="em">🔥</div><div class="nm">Streak Master</div><div class="ds">12 days straight</div></div>
+                    <div class="trophy"><div class="em">🌙</div><div class="nm">Sleep King</div><div class="ds">7 nights, 7h+</div></div>
+                    <div class="trophy"><span class="new">NEW</span><div class="em">⚡</div><div class="nm">Comeback</div><div class="ds">Won from behind</div></div>
+                    <div class="trophy lock"><div class="em">🥇</div><div class="nm">Champion</div><div class="ds">Win the season</div></div>
+                    <div class="trophy lock"><div class="em">💎</div><div class="nm">Perfect Week</div><div class="ds">All 5 zones</div></div>
+                  </div>
+                </div></div>
+                <div class="tabbar">
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Home</div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12 7.7L4 20l1-4.2A8.5 8.5 0 1 1 21 11.5Z"/></svg>Duels</div>
+                  <div class="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+                  <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M12 13v4M8 21h8"/></svg>Trophies</div>
+                  <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>You</div>
+                </div>
+              </div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <p class="dv-next">Try next: "build out <a class="dv-oid" href="#1a">1a</a> — add the onboarding + connect-data flow" · "make <a class="dv-oid" href="#1b">1b</a> the base but borrow the trophy stickers from <a class="dv-oid" href="#1c">1c</a>" · "combine <a class="dv-oid" href="#1a">1a</a>'s scoreboard energy with <a class="dv-oid" href="#1c">1c</a>'s chat" · "new directions"</p>
+</section>
+</x-dc>
+</body>
+</html>
