@@ -10,15 +10,32 @@ enum Mapping {
         user: UserDTO,
         connections: [SourceConnectionDTO],
         timeline: TimelineDTO,
+        scores: ScoresTodayDTO,
         fallback: TodaySnapshot,
         now: Date = .now
     ) -> TodaySnapshot {
-        var snapshot = fallback // aura/delta/metrics/duelLine stay mock until B3/B4
+        var snapshot = fallback // duelLine stays mock until B4
         snapshot.greeting = greeting(for: user, now: now)
         snapshot.dateLine = "\(now.formatted(.dateTime.weekday(.wide))) · \(now.formatted(.dateTime.month(.abbreviated).day()))"
         snapshot.sourcesLine = sourcesLine(connections: connections)
         snapshot.timeline = timelineEntries(from: timeline.events)
+        // Live scores — a day with no data is an honest zero, not mock glory.
+        snapshot.aura = scores.aura?.score ?? 0
+        snapshot.deltaFromYesterday = scores.aura?.deltaFromYesterday ?? 0
+        snapshot.metrics = metricScores(from: scores.aura?.breakdown ?? [:])
         return snapshot
+    }
+
+    /// Server category keys → the app's `MetricKind` ring order.
+    static let categoryByKind: [MetricKind: String] = [
+        .sleep: "sleep", .move: "activity", .recovery: "recovery",
+        .diet: "diet", .screen: "screen",
+    ]
+
+    static func metricScores(from breakdown: [String: Int]) -> [MetricScore] {
+        MetricKind.allCases.map { kind in
+            MetricScore(kind: kind, value: breakdown[categoryByKind[kind] ?? ""] ?? 0)
+        }
     }
 
     static func greeting(for user: UserDTO, now: Date = .now) -> String {
@@ -183,6 +200,60 @@ enum Mapping {
             ))
         }
         return entries
+    }
+
+    // MARK: Sleep detail
+
+    /// Composes the drill-down from a 7-day score range + the raw timeline
+    /// window (for stages + resting HR). `comparison` stays mock until B4.
+    static func sleepDetail(
+        range: ScoresRangeDTO,
+        timeline: TimelineDTO,
+        fallback: SleepDetail,
+        now: Date = .now
+    ) -> SleepDetail {
+        var detail = fallback
+        let calendar = Calendar.current
+
+        // Seven slots ending today, score/100 per night (0 = no data).
+        let byDate = Dictionary(
+            uniqueKeysWithValues: range.days.map { day in
+                (day.localDate, day.categories.first { $0.category == "sleep" })
+            }
+        )
+        let slots = (0..<7).reversed().map { back -> Double in
+            let date = calendar.date(byAdding: .day, value: -back, to: now) ?? now
+            let score = byDate[localDateString(date)]??.score ?? 0
+            return Double(score) / 100
+        }
+        detail.lastSevenNights = slots
+
+        let todaySleep = byDate[localDateString(now)] ?? nil
+        detail.score = todaySleep?.score ?? 0
+        detail.durationLine = "Sleep score · " + (todaySleep.map { durationLabel(seconds: $0.rawValue) } ?? "—")
+
+        // Stage splits from last night's raw events (those ending today).
+        let nightEvents = timeline.events.filter { event in
+            event.type == "sleep" && ISODate.parse(event.endAt ?? event.startAt)
+                .map { calendar.isDate($0, inSameDayAs: now) } == true
+        }
+        func stageTotal(_ stage: String) -> String {
+            let seconds = nightEvents
+                .filter { $0.metadata?["stage"]?.stringValue == stage }
+                .compactMap(\.value).reduce(0, +)
+            return seconds > 0 ? durationLabel(seconds: seconds) : "—"
+        }
+        detail.deepSleep = stageTotal("asleepDeep")
+        detail.rem = stageTotal("asleepREM")
+
+        // Latest resting HR in the window.
+        let restingHR = timeline.events
+            .filter { typeIdentifier(of: $0) == "HKQuantityTypeIdentifierRestingHeartRate" }
+            .compactMap { event in event.value.flatMap { v in ISODate.parse(event.startAt).map { ($0, v) } } }
+            .max { $0.0 < $1.0 }
+        detail.restingHR = restingHR.map { "\(Int($0.1)) bpm" } ?? "—"
+
+        return detail
     }
 
     // MARK: Helpers

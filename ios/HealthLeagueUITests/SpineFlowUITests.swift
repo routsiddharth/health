@@ -86,6 +86,17 @@ final class SpineFlowUITests: XCTestCase {
         XCTAssertTrue(slept.waitForExistence(timeout: 25), "Seeded sleep should ingest and render on the timeline")
         let steps = app.staticTexts["Steps"]
         XCTAssertTrue(steps.waitForExistence(timeout: 10), "Seeded steps should ingest and render on the timeline")
+
+        // -- Sleep drill-down: live B3 scores + stage splits, not the mock.
+        slept.tap()
+        let durationLine = app.staticTexts["SLEEP SCORE · 7H 30M"]
+        XCTAssertTrue(
+            durationLine.waitForExistence(timeout: 15),
+            "Sleep detail should compose the live 7h30m from ingested stages"
+        )
+        // Seed stages: 90m deep, 125m REM.
+        XCTAssertTrue(app.staticTexts["1h 30m"].waitForExistence(timeout: 5), "Deep sleep from stage metadata")
+        XCTAssertTrue(app.staticTexts["2h 5m"].exists, "REM from stage metadata")
     }
 
     /// Walks whatever variant of the Health access sheet iOS presents:

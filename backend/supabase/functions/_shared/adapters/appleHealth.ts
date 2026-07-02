@@ -43,6 +43,11 @@ export function appleHealthAdapter(raw: RawAppleHealthSample): NormalizedEvent {
   if (!raw.start_date) throw new AdapterError('Apple Health sample missing start_date.')
   if (!raw.timezone) throw new AdapterError('Apple Health sample missing timezone.')
 
+  // §6.5 category-specific midnight rule: sleep counts toward the day you
+  // wake up, so an overnight session (23:15 → 06:45) buckets to end_date's
+  // local day. Everything else buckets by start.
+  const bucketInstant = type === 'sleep' && raw.end_date ? raw.end_date : raw.start_date
+
   return {
     source: 'apple_health',
     type,
@@ -51,7 +56,7 @@ export function appleHealthAdapter(raw: RawAppleHealthSample): NormalizedEvent {
     value: raw.value ?? null,
     unit: raw.unit ?? null,
     metadata: { ...raw.metadata, type_identifier: raw.type_identifier },
-    local_date: localDateInTimezone(raw.start_date, raw.timezone),
+    local_date: localDateInTimezone(bucketInstant, raw.timezone),
     timezone_at_event: raw.timezone,
     // HealthKit sample UUIDs are stable and per-source-unique, so this alone
     // makes re-syncs idempotent (§6.2). Cross-source mirror dedupe against a

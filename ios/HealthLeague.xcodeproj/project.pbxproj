@@ -21,6 +21,7 @@
 		2372715D4310C53FFE64589A /* HealthLeagueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D2FE8E639249D02D817E29D /* HealthLeagueApp.swift */; };
 		2974DFDFA868C40BBF170749 /* CircleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5BDB5034FA33F2176113B71 /* CircleView.swift */; };
 		3B273C86740475985E1CA6CC /* HealthProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B57F4DFDECDA24D466180FF9 /* HealthProvider.swift */; };
+		3CBF3A69C2F3C6F9988A7D7D /* ScoreDTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7A1F6566EF3AE040336792 /* ScoreDTOs.swift */; };
 		455D35256BEC80A54DA27033 /* SpineDTOs.swift in Sources */ = {isa = PBXBuildFile; fileRef = E316CEFF2E0A9CCF1D8089E3 /* SpineDTOs.swift */; };
 		4575156A430ECD32403F5B2E /* fixtures in Resources */ = {isa = PBXBuildFile; fileRef = EFB41134C8CE37D8B40B3E7F /* fixtures */; };
 		499F70F491481FA236C75F86 /* ScreenScaffold.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5412509F3F1002BC77583A0 /* ScreenScaffold.swift */; };
@@ -117,6 +118,7 @@
 		9BB5041B550665D843C5C46E /* Chrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chrome.swift; sourceTree = "<group>"; };
 		A294E56D490267815EBF8713 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
 		A51796E1924697983C1042A7 /* HealthLeagueTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HealthLeagueTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB7A1F6566EF3AE040336792 /* ScoreDTOs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreDTOs.swift; sourceTree = "<group>"; };
 		B2CDF6FF8E2D078957CD756C /* SupabaseBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseBackend.swift; sourceTree = "<group>"; };
 		B57F4DFDECDA24D466180FF9 /* HealthProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthProvider.swift; sourceTree = "<group>"; };
 		BC9F1B51A0100CE4FE5442B4 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
@@ -276,6 +278,7 @@
 			isa = PBXGroup;
 			children = (
 				DDE2640A2029CB806F2F91AD /* AuthDTOs.swift */,
+				AB7A1F6566EF3AE040336792 /* ScoreDTOs.swift */,
 				E316CEFF2E0A9CCF1D8089E3 /* SpineDTOs.swift */,
 			);
 			path = DTOs;
@@ -598,6 +601,7 @@
 				5280267ABD4333CE9CB73B73 /* RecapView.swift in Sources */,
 				961F80AAA9CA4BDC61C0A582 /* RetryCard.swift in Sources */,
 				1A96913D99020485670D0A20 /* RootView.swift in Sources */,
+				3CBF3A69C2F3C6F9988A7D7D /* ScoreDTOs.swift in Sources */,
 				499F70F491481FA236C75F86 /* ScreenScaffold.swift in Sources */,
 				1A64A6D5CDC9725F99F06A93 /* Session.swift in Sources */,
 				B981709321337459A19FE114 /* SessionStore.swift in Sources */,

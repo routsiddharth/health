@@ -31,7 +31,11 @@ handed its function manifest at CLI-orchestration time, not by scanning the
 directory live. Run `npx supabase stop && npx supabase start` (a plain
 `docker restart supabase_edge_runtime_backend` reuses the *stale* manifest
 from whenever the stack last fully started, including functions that no
-longer exist). Editing an *existing* function's code does hot-reload fine.
+longer exist). Editing an *existing* function's own `index.ts` does
+hot-reload fine — but **edits to `_shared/` modules do NOT reliably
+hot-reload** (workers cache imports); after touching `_shared/`, run
+`docker restart supabase_edge_runtime_backend` (safe for code changes —
+only new/removed function *dirs* need the full stop/start).
 
 Studio (table editor, logs, auth users): http://127.0.0.1:54323
 
@@ -100,6 +104,21 @@ reason.
 
 ## Milestones
 
-Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state: B0 in
-progress (auth + `/me` done; schema/migrations/RLS baseline done; contract +
-fixtures established and will grow with each subsequent milestone).
+Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state:
+- **B0 done** — auth, `/me`, schema/migrations/RLS baseline, contract + fixtures.
+- **B1 done** — `health_events`, idempotent `/ingest/events`, cursors, `/timeline`.
+  Adapters apply the §6.5 midnight rule: sleep buckets to the **wake day**.
+- **B3 done** — `baselines`/`daily_scores`/`aura_scores`, `recompute_scores()`
+  (SECURITY DEFINER; tables are SELECT-only to clients so scores can't be
+  forged), recompute inline on ingest per touched `local_date` + lazily from
+  `GET /scores/today`, `/scores` endpoints. "Today" is bucketed by
+  `users.timezone` (the iOS app keeps it synced to the device).
+- B2, B4–B8 planned.
+
+`scripts/seed-dev.sh` seeds the iOS dev-login user with a week of events
+across all five categories — run it before demoing the app locally.
+
+The iOS app is now wired to this backend (see `../ios/`): its DEBUG builds
+default to this local stack, and `../ios/HealthLeagueTests` decodes
+`contracts/fixtures/*.json` to lock the Swift DTOs to the contract —
+regenerate fixtures after any openapi.yaml change or those tests fail.

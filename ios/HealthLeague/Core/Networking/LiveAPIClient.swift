@@ -23,17 +23,41 @@ struct LiveAPIClient: APIClient {
         async let user = backend.getMe()
         async let connections = backend.listConnections()
         async let timeline = backend.getTimeline(from: yesterday, to: today)
+        async let scores = backend.getScoresToday()
         let mock = try await fallback.todaySnapshot()
+
+        // Keep the server's "today" honest: scores bucket by profile
+        // timezone, so sync it whenever the device disagrees (fresh signups
+        // default to UTC; travellers drift).
+        let profile = try await user
+        if profile.timezone != TimeZone.current.identifier {
+            let backend = self.backend
+            Task {
+                _ = try? await backend.patchMe(UserPatchDTO(timezone: TimeZone.current.identifier))
+            }
+        }
+
         return try await Mapping.todaySnapshot(
-            user: user,
+            user: profile,
             connections: connections,
             timeline: timeline,
+            scores: scores,
             fallback: mock
         )
     }
 
     func sleepDetail() async throws -> SleepDetail {
-        try await fallback.sleepDetail() // live in Stage 2 (B3 scores)
+        let today = Mapping.localDateString()
+        let weekAgo = Mapping.localDateString(
+            Calendar.current.date(byAdding: .day, value: -6, to: .now) ?? .now
+        )
+        let yesterday = Mapping.localDateString(
+            Calendar.current.date(byAdding: .day, value: -1, to: .now) ?? .now
+        )
+        async let range = backend.getScores(from: weekAgo, to: today)
+        async let timeline = backend.getTimeline(from: yesterday, to: today)
+        let mock = try await fallback.sleepDetail() // comparison line until B4
+        return try await Mapping.sleepDetail(range: range, timeline: timeline, fallback: mock)
     }
 
     func duelState() async throws -> DuelState {

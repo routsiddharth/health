@@ -28,6 +28,10 @@ export function manualAdapter(raw: RawManualEntry): NormalizedEvent {
   if (!raw.timezone) throw new AdapterError('Manual entry missing timezone.')
   if (!raw.client_event_id) throw new AdapterError('Manual entry missing client_event_id.')
 
+  // Same §6.5 midnight rule as the Apple adapter: sleep buckets to the
+  // wake day (end_at's local day) so overnight logs score correctly.
+  const bucketInstant = raw.type === 'sleep' && raw.end_at ? raw.end_at : raw.start_at
+
   return {
     source: 'manual',
     type: raw.type,
@@ -36,7 +40,7 @@ export function manualAdapter(raw: RawManualEntry): NormalizedEvent {
     value: raw.value ?? null,
     unit: raw.unit ?? null,
     metadata: raw.metadata ?? {},
-    local_date: localDateInTimezone(raw.start_at, raw.timezone),
+    local_date: localDateInTimezone(bucketInstant, raw.timezone),
     timezone_at_event: raw.timezone,
     source_external_id: raw.client_event_id,
     is_manual: true,

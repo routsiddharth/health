@@ -68,6 +68,33 @@ final class DTOFixtureTests: XCTestCase {
         XCTAssertNotNil(ISODate.parse(event.startAt))
     }
 
+    func testGetScoresToday() throws {
+        let today = try decodeFixture(ScoresTodayDTO.self, "getScoresToday")
+        let aura = try XCTUnwrap(today.aura)
+        XCTAssertTrue((0...1000).contains(aura.score))
+        XCTAssertNotNil(aura.deltaFromYesterday)
+        XCTAssertEqual(aura.breakdown["sleep"], today.categories.first { $0.category == "sleep" }?.score)
+        XCTAssertFalse(today.categories.isEmpty)
+    }
+
+    func testGetScoresRange() throws {
+        let range = try decodeFixture(ScoresRangeDTO.self, "getScores")
+        XCTAssertFalse(range.days.isEmpty)
+        let day = try XCTUnwrap(range.days.first)
+        XCTAssertNotNil(day.aura)
+        XCTAssertEqual(day.categories.first?.category, "sleep")
+        XCTAssertNotNil(day.categories.first?.baseline)
+    }
+
+    func testMetricScoresMapAllRings() throws {
+        let today = try decodeFixture(ScoresTodayDTO.self, "getScoresToday")
+        let metrics = Mapping.metricScores(from: today.aura?.breakdown ?? [:])
+        XCTAssertEqual(metrics.count, MetricKind.allCases.count)
+        XCTAssertEqual(metrics.first { $0.kind == .sleep }?.value, 62)
+        XCTAssertEqual(metrics.first { $0.kind == .move }?.value, 54, "activity maps to the move ring")
+        XCTAssertEqual(metrics.first { $0.kind == .diet }?.value, 0, "absent category renders an honest zero")
+    }
+
     // MARK: Error envelope
 
     func testErrorEnvelope() throws {

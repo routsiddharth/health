@@ -1,0 +1,56 @@
+{
+  "path": "/scores",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "from": "2026-06-27",
+      "to": "2026-07-03",
+      "days": [
+        {
+          "local_date": "2026-07-02",
+          "aura": {
+            "score": 568,
+            "breakdown": {
+              "sleep": 57,
+              "activity": 57
+            }
+          },
+          "categories": [
+            {
+              "category": "sleep",
+              "raw_value": 25920,
+              "baseline": 25200,
+              "score": 57,
+              "is_capped": false
+            }
+          ]
+        },
+        {
+          "local_date": "2026-07-03",
+          "aura": {
+            "score": 582,
+            "breakdown": {
+              "sleep": 62,
+              "activity": 54
+            }
+          },
+          "categories": [
+            {
+              "category": "sleep",
+              "raw_value": 27000,
+              "baseline": 25200,
+              "score": 62,
+              "is_capped": false
+            }
+          ]
+        }
+      ]
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

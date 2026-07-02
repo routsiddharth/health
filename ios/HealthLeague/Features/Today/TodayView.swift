@@ -62,9 +62,10 @@ struct TodayView: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text("▲ \(today.deltaFromYesterday) from yesterday ·")
+                    let delta = today.deltaFromYesterday
+                    Text("\(delta < 0 ? "▼" : "▲") \(abs(delta)) from yesterday ·")
                         .font(.hanken(.bold, 13, relativeTo: .footnote))
-                        .foregroundStyle(Aura.sage)
+                        .foregroundStyle(delta < 0 ? Aura.muted : Aura.sage)
                     if let duelLine = today.duelLine {
                         Text("\(duelLine) ›")
                             .font(.hanken(.extraBold, 13, relativeTo: .footnote))

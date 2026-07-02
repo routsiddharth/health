@@ -76,14 +76,15 @@ app.post('/events', async (c) => {
 
   const succeeded = results.filter((r) => r.status === 'ok').length
 
-  // Stamp last_synced_at on each source that landed events — this is what
-  // the client's "synced 9:12" line reads.
   if (succeeded > 0) {
+    const okEvents = results
+      .filter((r) => r.status === 'ok')
+      .map((r) => (r as { event?: { source?: string; local_date?: string } }).event)
+
+    // Stamp last_synced_at on each source that landed events — this is what
+    // the client's "synced 9:12" line reads.
     const syncedSources = [...new Set(
-      results
-        .filter((r) => r.status === 'ok')
-        .map((r) => (r as { event?: { source?: string } }).event?.source)
-        .filter((s): s is string => typeof s === 'string'),
+      okEvents.map((e) => e?.source).filter((s): s is string => typeof s === 'string'),
     )]
     if (syncedSources.length > 0) {
       await supabase
@@ -91,6 +92,17 @@ app.post('/events', async (c) => {
         .update({ last_synced_at: new Date().toISOString() })
         .eq('user_id', userId)
         .in('source', syncedSources)
+    }
+
+    // Recompute scores for every local day this batch touched (§7 write
+    // path; late/out-of-order data recomputes past days, §6.6). Inline
+    // rather than queued — batch size bounds the cost in V1.
+    const touchedDates = [...new Set(
+      okEvents.map((e) => e?.local_date).filter((d): d is string => typeof d === 'string'),
+    )]
+    for (const localDate of touchedDates) {
+      const { error } = await supabase.rpc('recompute_scores', { p_local_date: localDate })
+      if (error) console.error(`recompute_scores(${localDate}) failed: ${error.message}`)
     }
   }
 

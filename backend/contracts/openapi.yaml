@@ -401,6 +401,114 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /scores/today:
+    get:
+      operationId: getScoresToday
+      summary: Today's aura + category breakdown ("today" in the user's profile timezone). Recomputes lazily if the day has no scores yet.
+      responses:
+        '200':
+          description: OK. `aura` is null when the day has no scoreable events.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [local_date, aura, categories]
+                properties:
+                  local_date: { type: string, format: date }
+                  aura:
+                    oneOf:
+                      - $ref: '#/components/schemas/AuraToday'
+                      - type: 'null'
+                  categories:
+                    type: array
+                    items: { $ref: '#/components/schemas/CategoryScore' }
+              examples:
+                default:
+                  value:
+                    local_date: '2026-07-03'
+                    aura:
+                      score: 582
+                      delta_from_yesterday: 14
+                      breakdown: { sleep: 62, activity: 54 }
+                    categories:
+                      - category: sleep
+                        raw_value: 27000
+                        baseline: 25200
+                        score: 62
+                        is_capped: false
+                      - category: activity
+                        raw_value: 8432
+                        baseline: 8000
+                        score: 54
+                        is_capped: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /scores:
+    get:
+      operationId: getScores
+      summary: Precomputed daily scores over a date range (default trailing 14 days).
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: OK. Days with no scoreable events are omitted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, days]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  days:
+                    type: array
+                    items:
+                      type: object
+                      required: [local_date, aura, categories]
+                      properties:
+                        local_date: { type: string, format: date }
+                        aura:
+                          oneOf:
+                            - $ref: '#/components/schemas/AuraDay'
+                            - type: 'null'
+                        categories:
+                          type: array
+                          items: { $ref: '#/components/schemas/CategoryScore' }
+              examples:
+                default:
+                  value:
+                    from: '2026-06-27'
+                    to: '2026-07-03'
+                    days:
+                      - local_date: '2026-07-02'
+                        aura:
+                          score: 568
+                          breakdown: { sleep: 57, activity: 57 }
+                        categories:
+                          - category: sleep
+                            raw_value: 25920
+                            baseline: 25200
+                            score: 57
+                            is_capped: false
+                      - local_date: '2026-07-03'
+                        aura:
+                          score: 582
+                          breakdown: { sleep: 62, activity: 54 }
+                        categories:
+                          - category: sleep
+                            raw_value: 27000
+                            baseline: 25200
+                            score: 62
+                            is_capped: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
 components:
   parameters:
     SourcePathParam:
@@ -537,3 +645,45 @@ components:
         data_type: { type: string }
         cursor: { type: [string, 'null'] }
         updated_at: { type: string, format: date-time }
+
+    CategoryScore:
+      type: object
+      required: [category, raw_value, score, is_capped]
+      properties:
+        category:
+          type: string
+          enum: [sleep, activity, recovery, diet, screen]
+        raw_value:
+          type: number
+          description: Category raw for the day (sleep seconds, steps, mean HRV ms, meals logged, screen minutes).
+        baseline:
+          type: [number, 'null']
+          description: Personal 14-day baseline mean the score was normalized against (null before one is established).
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        is_capped:
+          type: boolean
+          description: True when the daily z-score hit the anti-gaming cap (±2).
+
+    AuraToday:
+      type: object
+      required: [score, delta_from_yesterday, breakdown]
+      properties:
+        score: { type: integer, minimum: 0, maximum: 1000 }
+        delta_from_yesterday:
+          type: [integer, 'null']
+          description: Null when yesterday has no aura.
+        breakdown:
+          type: object
+          additionalProperties: { type: integer }
+
+    AuraDay:
+      type: object
+      required: [score, breakdown]
+      properties:
+        score: { type: integer, minimum: 0, maximum: 1000 }
+        breakdown:
+          type: object
+          additionalProperties: { type: integer }

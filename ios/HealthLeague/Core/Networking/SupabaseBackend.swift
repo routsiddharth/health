@@ -73,6 +73,19 @@ struct SupabaseBackend: Sendable {
         return try await transport.get("timeline", query: query)
     }
 
+    // MARK: Scores (B3)
+
+    func getScoresToday() async throws -> ScoresTodayDTO {
+        try await transport.get("scores/today")
+    }
+
+    func getScores(from: String? = nil, to: String? = nil) async throws -> ScoresRangeDTO {
+        var query: [URLQueryItem] = []
+        if let from { query.append(URLQueryItem(name: "from", value: from)) }
+        if let to { query.append(URLQueryItem(name: "to", value: to)) }
+        return try await transport.get("scores", query: query)
+    }
+
     // MARK: Sync cursors
 
     func listCursors() async throws -> [SyncCursorDTO] {

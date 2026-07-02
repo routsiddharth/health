@@ -1,0 +1,39 @@
+{
+  "path": "/scores/today",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "local_date": "2026-07-03",
+      "aura": {
+        "score": 582,
+        "delta_from_yesterday": 14,
+        "breakdown": {
+          "sleep": 62,
+          "activity": 54
+        }
+      },
+      "categories": [
+        {
+          "category": "sleep",
+          "raw_value": 27000,
+          "baseline": 25200,
+          "score": 62,
+          "is_capped": false
+        },
+        {
+          "category": "activity",
+          "raw_value": 8432,
+          "baseline": 8000,
+          "score": 54,
+          "is_capped": false
+        }
+      ]
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}
