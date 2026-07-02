@@ -63,13 +63,75 @@ check "POST /auth/apple missing token -> 400" "$APPLE_MISSING_STATUS" "400"
 APPLE_BOGUS_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/auth/apple" -H "apikey: $ANON_KEY" -H "Content-Type: application/json" -d '{"identity_token":"not-a-real-jwt"}')
 check "POST /auth/apple bogus token -> 401 (not 500)" "$APPLE_BOGUS_STATUS" "401"
 
+auth() { curl -sS -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" "$@"; }
+
+echo
+echo "== B1: connections + ingest + timeline + cursors =="
+
+CONN_STATUS=$(auth -o /tmp/conn.json -w "%{http_code}" -X POST "$API_URL/functions/v1/connections/apple_health")
+check "POST /connections/apple_health -> 201" "$CONN_STATUS" "201"
+CONNECTION_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/conn.json')).id)")
+
+CONN_OAUTH_STATUS=$(auth -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/connections/whoop")
+check "POST /connections/whoop (no adapter yet) -> 400" "$CONN_OAUTH_STATUS" "400"
+
+LIST_CONN=$(auth -s "$API_URL/functions/v1/connections" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).length))")
+check "GET /connections lists 1 connection" "$LIST_CONN" "1"
+
+STEP_UUID="11111111-1111-1111-1111-111111111111"
+INGEST_BODY=$(cat <<JSON
+{"events":[
+  {"source":"apple_health","type_identifier":"HKQuantityTypeIdentifierStepCount","uuid":"$STEP_UUID","start_date":"2026-07-01T12:00:00Z","end_date":"2026-07-01T12:30:00Z","value":1200,"unit":"count","timezone":"America/New_York"},
+  {"source":"manual","type":"sleep","start_at":"2026-07-01T04:00:00Z","end_at":"2026-07-01T11:00:00Z","value":7,"unit":"hr","timezone":"America/New_York","client_event_id":"client-sleep-1"},
+  {"source":"apple_health","type_identifier":"HKQuantityTypeIdentifierNotMapped","uuid":"22222222-2222-2222-2222-222222222222","start_date":"2026-07-01T12:00:00Z","timezone":"America/New_York"}
+]}
+JSON
+)
+INGEST_STATUS=$(auth -o /tmp/ingest1.json -w "%{http_code}" -X POST "$API_URL/functions/v1/ingest/events" -d "$INGEST_BODY")
+check "POST /ingest/events -> 200" "$INGEST_STATUS" "200"
+check "ingest: 2 succeeded" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/ingest1.json')).succeeded)")" "2"
+check "ingest: 1 failed (unmapped type)" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/ingest1.json')).failed)")" "1"
+
+ROW_COUNT_1=$(psql "$DB_URL" -tAc "select count(*) from public.health_events where user_id='$USER_ID';")
+check "2 health_events rows after first ingest" "$ROW_COUNT_1" "2"
+
+# Re-POST the same batch: idempotent re-sync must not duplicate rows (§6.2).
+auth -o /tmp/ingest2.json -w "%{http_code}" -X POST "$API_URL/functions/v1/ingest/events" -d "$INGEST_BODY" >/dev/null
+ROW_COUNT_2=$(psql "$DB_URL" -tAc "select count(*) from public.health_events where user_id='$USER_ID';")
+check "re-ingesting the same batch does not duplicate rows" "$ROW_COUNT_2" "2"
+
+LOCAL_DATE=$(psql "$DB_URL" -tAc "select local_date from public.health_events where source_external_id='$STEP_UUID';")
+check "local_date computed in event's timezone (America/New_York on 2026-07-01T12:00Z)" "$LOCAL_DATE" "2026-07-01"
+
+TIMELINE_COUNT=$(auth -s "$API_URL/functions/v1/timeline?from=2026-06-25&to=2026-07-05" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).events.length))")
+check "GET /timeline returns both events in range" "$TIMELINE_COUNT" "2"
+
+TIMELINE_EMPTY=$(auth -s "$API_URL/functions/v1/timeline?from=2020-01-01&to=2020-01-02" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).events.length))")
+check "GET /timeline outside range returns 0" "$TIMELINE_EMPTY" "0"
+
+CURSOR_STATUS=$(auth -o /tmp/cursor.json -w "%{http_code}" -X PUT "$API_URL/functions/v1/sync/cursors/$CONNECTION_ID/steps" -d '{"cursor":"anchor-abc"}')
+check "PUT /sync/cursors/:connection/:type -> 200" "$CURSOR_STATUS" "200"
+check "cursor value round-trips" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/cursor.json')).cursor)")" "anchor-abc"
+
+CURSOR_LIST_COUNT=$(auth -s "$API_URL/functions/v1/sync/cursors" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).length))")
+check "GET /sync/cursors lists 1 cursor" "$CURSOR_LIST_COUNT" "1"
+
+echo
+echo "== cleanup: DELETE /me cascades everything =="
+
 DELETE_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN")
 check "DELETE /me -> 204" "$DELETE_STATUS" "204"
 
-REMAINING=$(psql "$DB_URL" -tAc "select count(*) from public.users where id='$USER_ID';")
-check "DELETE /me cascades public.users row" "$REMAINING" "0"
+REMAINING_USERS=$(psql "$DB_URL" -tAc "select count(*) from public.users where id='$USER_ID';")
+check "DELETE /me cascades public.users row" "$REMAINING_USERS" "0"
 
-rm -f /tmp/me_get.json /tmp/me_patch.json
+REMAINING_EVENTS=$(psql "$DB_URL" -tAc "select count(*) from public.health_events where user_id='$USER_ID';")
+check "DELETE /me cascades health_events rows" "$REMAINING_EVENTS" "0"
+
+REMAINING_CURSORS=$(psql "$DB_URL" -tAc "select count(*) from public.sync_cursors where connection_id='$CONNECTION_ID';")
+check "DELETE /me cascades sync_cursors rows" "$REMAINING_CURSORS" "0"
+
+rm -f /tmp/me_get.json /tmp/me_patch.json /tmp/conn.json /tmp/ingest1.json /tmp/ingest2.json /tmp/cursor.json
 
 echo
 echo "$pass passed, $fail failed"

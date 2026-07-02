@@ -1,0 +1,12 @@
+{
+  "path": "/connections/{source}",
+  "method": "DELETE",
+  "responses": {
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

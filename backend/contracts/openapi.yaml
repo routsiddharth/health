@@ -151,7 +151,263 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /connections:
+    get:
+      operationId: listConnections
+      summary: The caller's source connections.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SourceConnection' }
+              examples:
+                default:
+                  value:
+                    - id: 8a3c1e2a-2222-4b3c-9c1a-000000000001
+                      user_id: d8064dfe-ba24-4439-b745-ba54bb35f783
+                      source: apple_health
+                      status: connected
+                      connected_at: '2026-07-02T12:00:00+00:00'
+                      last_synced_at: null
+                      created_at: '2026-07-02T12:00:00+00:00'
+                      updated_at: '2026-07-02T12:00:00+00:00'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /connections/{source}:
+    post:
+      operationId: connectSource
+      summary: Connect a token-less source (apple_health, manual, screen_time). WHOOP and other OAuth providers use /connections/{source}/oauth/start (added in B7).
+      parameters:
+        - $ref: '#/components/parameters/SourcePathParam'
+      responses:
+        '201':
+          description: Connected.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SourceConnection' }
+        '400':
+          description: source requires OAuth, not this endpoint.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                default:
+                  value: { error: { code: oauth_required, message: "whoop connects via OAuth — use /connections/whoop/oauth/start." } }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      operationId: disconnectSource
+      summary: Revoke a connection (soft — status becomes 'revoked', history is kept).
+      parameters:
+        - $ref: '#/components/parameters/SourcePathParam'
+      responses:
+        '200':
+          description: Revoked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SourceConnection' }
+        '404':
+          description: No connection for that source.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /ingest/events:
+    post:
+      operationId: ingestEvents
+      summary: Batch upsert of normalized events. Idempotent per-item — safe to retry (§6).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  maxItems: 500
+                  items:
+                    description: Shape depends on `source` — see RawAppleHealthSample / RawManualEntry.
+                    type: object
+              examples:
+                default:
+                  value:
+                    events:
+                      - source: apple_health
+                        type_identifier: HKQuantityTypeIdentifierStepCount
+                        uuid: 11111111-1111-1111-1111-111111111111
+                        start_date: '2026-07-01T12:00:00Z'
+                        end_date: '2026-07-01T12:30:00Z'
+                        value: 1200
+                        unit: count
+                        timezone: America/New_York
+                      - source: manual
+                        type: sleep
+                        start_at: '2026-07-01T04:00:00Z'
+                        end_at: '2026-07-01T11:00:00Z'
+                        value: 7
+                        unit: hr
+                        timezone: America/New_York
+                        client_event_id: client-sleep-1
+      responses:
+        '200':
+          description: Per-item results — one bad event does not fail the batch.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [succeeded, failed, results]
+                properties:
+                  succeeded: { type: integer }
+                  failed: { type: integer }
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [index, status]
+                      properties:
+                        index: { type: integer }
+                        status: { type: string, enum: [ok, error] }
+                        event: { $ref: '#/components/schemas/HealthEvent' }
+                        error: { type: string }
+              examples:
+                default:
+                  value:
+                    succeeded: 1
+                    failed: 1
+                    results:
+                      - index: 0
+                        status: ok
+                        event:
+                          id: 3b7f9a10-0000-4000-8000-000000000001
+                          source: apple_health
+                          type: activity
+                          start_at: '2026-07-01T12:00:00+00:00'
+                          local_date: '2026-07-01'
+                      - index: 1
+                        status: error
+                        error: "Unmapped HealthKit type_identifier: HKQuantityTypeIdentifierNotMapped"
+        '400':
+          description: Empty or oversized batch, or invalid JSON.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /timeline:
+    get:
+      operationId: getTimeline
+      summary: Normalized events for the caller, bucketed by local_date. Defaults to the last 14 days.
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, events]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  events:
+                    type: array
+                    items: { $ref: '#/components/schemas/HealthEvent' }
+              examples:
+                default:
+                  value:
+                    from: '2026-06-25'
+                    to: '2026-07-05'
+                    events:
+                      - id: 3b7f9a10-0000-4000-8000-000000000001
+                        source: apple_health
+                        type: activity
+                        start_at: '2026-07-01T12:00:00+00:00'
+                        end_at: '2026-07-01T12:30:00+00:00'
+                        value: 1200
+                        unit: count
+                        local_date: '2026-07-01'
+                        is_manual: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /sync/cursors:
+    get:
+      operationId: listSyncCursors
+      summary: All incremental-sync anchors across the caller's connections.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SyncCursor' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /sync/cursors/{connection}/{type}:
+    put:
+      operationId: updateSyncCursor
+      summary: Upsert the incremental-sync anchor for one (connection, data_type) pair.
+      parameters:
+        - name: connection
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: type
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cursor: { type: string }
+              examples:
+                default:
+                  value: { cursor: anchor-abc }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyncCursor' }
+        '404':
+          description: connection does not belong to the caller.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
 components:
+  parameters:
+    SourcePathParam:
+      name: source
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [apple_health, whoop, screen_time, manual, oura, garmin, fitbit, withings, clinical_record]
+
   securitySchemes:
     bearerAuth:
       type: http
@@ -235,3 +491,46 @@ components:
         handle: { type: string }
         timezone: { type: string }
         settings: { type: object }
+
+    SourceConnection:
+      type: object
+      required: [id, user_id, source, status, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        source:
+          type: string
+          enum: [apple_health, whoop, screen_time, manual, oura, garmin, fitbit, withings, clinical_record]
+        status: { type: string, enum: [connected, revoked, error] }
+        connected_at: { type: [string, 'null'], format: date-time }
+        last_synced_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    HealthEvent:
+      type: object
+      required: [id, source, type, start_at, local_date, timezone_at_event, is_manual]
+      properties:
+        id: { type: string, format: uuid }
+        source: { type: string }
+        type:
+          type: string
+          enum: [sleep, recovery, activity, heart, screen_usage, meal, body, lab, medication]
+        start_at: { type: string, format: date-time }
+        end_at: { type: [string, 'null'], format: date-time }
+        value: { type: [number, 'null'] }
+        unit: { type: [string, 'null'] }
+        metadata: { type: object }
+        local_date: { type: string, format: date }
+        timezone_at_event: { type: string }
+        source_external_id: { type: [string, 'null'] }
+        is_manual: { type: boolean }
+
+    SyncCursor:
+      type: object
+      required: [connection_id, data_type, updated_at]
+      properties:
+        connection_id: { type: string, format: uuid }
+        data_type: { type: string }
+        cursor: { type: [string, 'null'] }
+        updated_at: { type: string, format: date-time }

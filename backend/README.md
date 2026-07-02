@@ -25,6 +25,14 @@ npx supabase stop       # when done
 `npx supabase db reset` reapplies all migrations from scratch (drops local
 data — never run against anything but the local stack).
 
+**Added a new `supabase/functions/<name>/` directory?** `db reset` and a
+plain container restart are not enough — the edge-runtime container is
+handed its function manifest at CLI-orchestration time, not by scanning the
+directory live. Run `npx supabase stop && npx supabase start` (a plain
+`docker restart supabase_edge_runtime_backend` reuses the *stale* manifest
+from whenever the stack last fully started, including functions that no
+longer exist). Editing an *existing* function's code does hot-reload fine.
+
 Studio (table editor, logs, auth users): http://127.0.0.1:54323
 
 ## Layout

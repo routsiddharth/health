@@ -1,0 +1,29 @@
+{
+  "path": "/timeline",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "from": "2026-06-25",
+      "to": "2026-07-05",
+      "events": [
+        {
+          "id": "3b7f9a10-0000-4000-8000-000000000001",
+          "source": "apple_health",
+          "type": "activity",
+          "start_at": "2026-07-01T12:00:00+00:00",
+          "end_at": "2026-07-01T12:30:00+00:00",
+          "value": 1200,
+          "unit": "count",
+          "local_date": "2026-07-01",
+          "is_manual": false
+        }
+      ]
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

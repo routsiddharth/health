@@ -1,0 +1,18 @@
+{
+  "path": "/connections/{source}",
+  "method": "POST",
+  "responses": {
+    "400": {
+      "error": {
+        "code": "oauth_required",
+        "message": "whoop connects via OAuth — use /connections/whoop/oauth/start."
+      }
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}
