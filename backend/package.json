@@ -1,0 +1,12 @@
+{
+  "name": "health-league-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fixtures": "node scripts/generate-fixtures.mjs",
+    "smoke": "bash scripts/smoke-test.sh"
+  },
+  "devDependencies": {
+    "js-yaml": "^4.1.0"
+  }
+}

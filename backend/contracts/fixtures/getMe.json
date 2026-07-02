@@ -1,0 +1,23 @@
+{
+  "path": "/me",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "id": "d8064dfe-ba24-4439-b745-ba54bb35f783",
+      "apple_sub": "000123.testapplesub.1234",
+      "display_name": "Sidd Rout",
+      "avatar_url": null,
+      "handle": "sidd",
+      "timezone": "UTC",
+      "settings": {},
+      "created_at": "2026-07-02T12:17:41.388972+00:00",
+      "updated_at": "2026-07-02T12:17:41.660954+00:00"
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "path": "/me",
+  "method": "PATCH",
+  "request": {
+    "handle": "sidd"
+  },
+  "responses": {
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    },
+    "409": {
+      "error": {
+        "code": "handle_taken",
+        "message": "That handle is already in use."
+      }
+    }
+  }
+}

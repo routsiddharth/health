@@ -1,0 +1,97 @@
+# Health League Backend
+
+Server side only — see `../docs/backend-plan.md` for the full plan and
+`../docs/frontend-plan.md` for the (separately built) SwiftUI app. Not wired
+together yet; the join point is `contracts/openapi.yaml` +
+`contracts/fixtures/`.
+
+## Stack
+
+Supabase (Postgres + Auth + Storage + Realtime + Edge Functions), per
+backend-plan.md §2. Local dev only for now — no cloud project provisioned.
+
+## Running locally
+
+Requires Docker running, plus the Supabase CLI (invoked here via `npx
+supabase`, no global install needed).
+
+```sh
+cd backend
+npx supabase start      # first run pulls images; prints local keys/URLs
+./scripts/smoke-test.sh # exercises the running stack end-to-end
+npx supabase stop       # when done
+```
+
+`npx supabase db reset` reapplies all migrations from scratch (drops local
+data — never run against anything but the local stack).
+
+Studio (table editor, logs, auth users): http://127.0.0.1:54323
+
+## Layout
+
+```
+supabase/
+  migrations/     versioned schema, one file per logical change, applied in order
+  functions/      Edge Functions, one directory per API domain (see below)
+    _shared/      cors, Supabase client factories, response helpers
+  config.toml     local dev config (ports, auth providers, per-function JWT verification)
+  .env.example    template for supabase/.env (gitignored) — secrets used by env(VAR) in config.toml
+contracts/
+  openapi.yaml    the API contract — grows one milestone at a time, never speculative
+  fixtures/       generated from openapi.yaml examples; regenerate with `npm run fixtures`
+scripts/
+  generate-fixtures.mjs
+  smoke-test.sh   curl-based integration test against the local stack, grows per milestone
+```
+
+## Architecture decisions worth knowing before extending this
+
+**Edge Functions own the whole path, one function per API domain.**
+Supabase Edge Functions are always served at `/functions/v1/<function-dir-name>/...`
+— the function's directory name is an unavoidable first path segment. So
+domains are named to match the first segment of their paths in
+backend-plan.md §5 (`auth`, `me`, `connections`, `timeline`, `scores`, ...),
+each using Hono with `basePath('/<name>')` internally. With the client's base
+URL set to `{SUPABASE_URL}/functions/v1`, the resulting paths match §5
+exactly. This was chosen over calling PostgREST directly (`/rest/v1/<table>`)
+so the contract stays table-shape-independent and stable as internals change.
+
+**RLS is necessary but not sufficient — tables also need explicit GRANTs.**
+This CLI version defaults `auto_expose_new_tables` to off, matching the new
+cloud default: a table with RLS enabled and correct policies but no
+`GRANT ... TO authenticated` is invisible to that role, full stop. Every
+migration that adds a table the API touches must include the matching
+`GRANT` (see `20260702120100_identity_and_connections.sql` for the pattern).
+Found by the smoke test, not by reading the docs — worth staying paranoid
+about on every new table.
+
+**Handlers use a request-scoped client by default, not the service role.**
+`_shared/supabase-clients.ts` → `createUserClient(req)` forwards the caller's
+`Authorization` header, so every query runs through RLS exactly as it would
+via direct PostgREST access. `createAdminClient()` (service role, bypasses
+RLS) is reserved for: provisioning on signup (trigger, not a handler),
+account deletion via the auth admin API, webhook/service-to-service writes,
+and reading service-role-only tables like `oauth_tokens`.
+
+**Native Sign in with Apple, not the OAuth redirect flow.**
+The iOS app gets an identity token on-device via `AuthenticationServices` and
+POSTs it to `/auth/apple`, which calls `supabase.auth.signInWithIdToken`
+server-side — GoTrue does the actual JWKS verification. No client secret is
+needed for this flow (see `config.toml`'s `[auth.external.apple]` comment).
+Apple only ever sends the user's name on the *first* authorization, and it's
+never in the identity token's claims — the client must forward
+`given_name`/`family_name` explicitly on that first call, which
+`handle_new_user()` picks up from `raw_user_meta_data` to seed
+`public.users.display_name`.
+
+**`oauth_tokens` never gets a GRANT to `anon`/`authenticated`.**
+It's service-role-only by construction (no policies + no grants = default
+deny for those roles), independent of whatever encryption scheme lands when
+WHOOP OAuth is built (B7). Don't add a policy to this table without a strong
+reason.
+
+## Milestones
+
+Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state: B0 in
+progress (auth + `/me` done; schema/migrations/RLS baseline done; contract +
+fixtures established and will grow with each subsequent milestone).
