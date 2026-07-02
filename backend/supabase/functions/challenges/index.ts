@@ -1,0 +1,205 @@
+// POST /challenges · GET /challenges?status= · GET /challenges/:id ·
+// POST /challenges/:id/accept|decline|rematch (§5 Social).
+//
+// Reads are enriched for the duel screen: both user_public profiles,
+// cumulative totals, and the latest scored day's per-category points — all
+// from precomputed matchup_scores (§7: never scan raw events on read).
+// Every read first sweeps settlement (settle_due_challenges) so expired
+// actives freeze their winner exactly once.
+import { Hono } from 'jsr:@hono/hono@^4'
+import { createUserClient, getAuthedUserId } from '../_shared/supabase-clients.ts'
+import { handleOptions } from '../_shared/cors.ts'
+import { json, errorResponse, unauthorized } from '../_shared/responses.ts'
+import type { SupabaseClient } from 'jsr:@supabase/supabase-js@^2'
+
+const app = new Hono().basePath('/challenges')
+
+const DEFAULT_CATEGORIES = ['sleep', 'activity', 'recovery', 'diet', 'screen']
+
+interface ChallengeRow {
+  id: string
+  type: string
+  a_user_id: string
+  b_user_id: string
+  categories: string[]
+  starts_at: string
+  ends_at: string
+  status: string
+  winner_id: string | null
+}
+
+interface MatchupRow {
+  user_id: string
+  local_date: string
+  category: string
+  points: number
+  momentum: number
+}
+
+async function enrich(supabase: SupabaseClient, challenge: ChallengeRow) {
+  const [{ data: profiles }, { data: scores }] = await Promise.all([
+    supabase.from('user_public').select('*').in('id', [challenge.a_user_id, challenge.b_user_id]),
+    supabase.from('matchup_scores')
+      .select('user_id, local_date, category, points, momentum')
+      .eq('challenge_id', challenge.id),
+  ])
+  const byId = new Map((profiles ?? []).map((p) => [p.id, p]))
+  const rows = (scores ?? []) as MatchupRow[]
+
+  const totalFor = (userId: string) =>
+    rows.filter((r) => r.user_id === userId).reduce((sum, r) => sum + r.points, 0)
+
+  // Per-category comparison for the most recent day with any points.
+  const latestDate = rows.map((r) => r.local_date).sort().at(-1) ?? null
+  const today = challenge.categories.map((category) => {
+    const pointsFor = (userId: string) =>
+      rows.find((r) => r.local_date === latestDate && r.category === category && r.user_id === userId)
+        ?.points ?? 0
+    return {
+      category,
+      a: latestDate ? pointsFor(challenge.a_user_id) : 0,
+      b: latestDate ? pointsFor(challenge.b_user_id) : 0,
+    }
+  })
+
+  return {
+    id: challenge.id,
+    type: challenge.type,
+    status: challenge.status,
+    starts_at: challenge.starts_at,
+    ends_at: challenge.ends_at,
+    categories: challenge.categories,
+    winner_id: challenge.winner_id,
+    a: byId.get(challenge.a_user_id) ?? { id: challenge.a_user_id },
+    b: byId.get(challenge.b_user_id) ?? { id: challenge.b_user_id },
+    totals: { a: totalFor(challenge.a_user_id), b: totalFor(challenge.b_user_id) },
+    today,
+  }
+}
+
+app.get('/', async (c) => {
+  const userId = await getAuthedUserId(c.req.raw)
+  if (!userId) return unauthorized()
+  const supabase = createUserClient(c.req.raw)
+
+  await supabase.rpc('settle_due_challenges')
+
+  let query = supabase.from('challenges').select('*').order('created_at', { ascending: false })
+  const status = c.req.query('status')
+  if (status) query = query.eq('status', status)
+  const { data, error } = await query
+  if (error) return errorResponse(400, 'query_failed', error.message)
+
+  const enriched = await Promise.all(((data ?? []) as ChallengeRow[]).map((ch) => enrich(supabase, ch)))
+  return json(enriched)
+})
+
+app.get('/:id', async (c) => {
+  const userId = await getAuthedUserId(c.req.raw)
+  if (!userId) return unauthorized()
+  const supabase = createUserClient(c.req.raw)
+
+  await supabase.rpc('settle_due_challenges')
+
+  const { data, error } = await supabase
+    .from('challenges').select('*').eq('id', c.req.param('id')).maybeSingle()
+  if (error) return errorResponse(400, 'query_failed', error.message)
+  if (!data) return errorResponse(404, 'not_found', 'No such challenge.')
+  return json(await enrich(supabase, data as ChallengeRow))
+})
+
+app.post('/', async (c) => {
+  const userId = await getAuthedUserId(c.req.raw)
+  if (!userId) return unauthorized()
+
+  let body: { opponent_id?: string; type?: string; categories?: string[] }
+  try {
+    body = await c.req.json()
+  } catch {
+    return errorResponse(400, 'invalid_body', 'Expected JSON body.')
+  }
+  if (!body.opponent_id) return errorResponse(400, 'missing_opponent', 'opponent_id is required.')
+
+  const type = body.type ?? 'weekly'
+  if (!['daily', 'weekly', 'monthly'].includes(type)) {
+    return errorResponse(400, 'invalid_type', 'type must be daily, weekly, or monthly.')
+  }
+  const days = type === 'daily' ? 1 : type === 'monthly' ? 30 : 7
+
+  const supabase = createUserClient(c.req.raw)
+  const { data, error } = await supabase
+    .from('challenges')
+    .insert({
+      type,
+      a_user_id: userId,
+      b_user_id: body.opponent_id,
+      categories: body.categories ?? DEFAULT_CATEGORIES,
+      starts_at: new Date().toISOString(),
+      ends_at: new Date(Date.now() + days * 24 * 3600 * 1000).toISOString(),
+      status: 'pending',
+    })
+    .select('*')
+    .single()
+  if (error) return errorResponse(400, 'create_failed', error.message)
+  return json(await enrich(supabase, data as ChallengeRow), 201)
+})
+
+async function transition(
+  c: Parameters<Parameters<typeof app.post>[1]>[0],
+  allowed: (ch: ChallengeRow, userId: string) => string | null,
+) {
+  const userId = await getAuthedUserId(c.req.raw)
+  if (!userId) return unauthorized()
+  const supabase = createUserClient(c.req.raw)
+
+  const { data: challenge } = await supabase
+    .from('challenges').select('*').eq('id', c.req.param('id')).maybeSingle()
+  if (!challenge) return errorResponse(404, 'not_found', 'No such challenge.')
+
+  const next = allowed(challenge as ChallengeRow, userId)
+  if (!next) return errorResponse(409, 'invalid_transition', 'That action is not available.')
+
+  const { data, error } = await supabase
+    .from('challenges').update({ status: next }).eq('id', challenge.id).select('*').single()
+  if (error) return errorResponse(400, 'update_failed', error.message)
+  return json(await enrich(supabase, data as ChallengeRow))
+}
+
+app.post('/:id/accept', (c) =>
+  transition(c, (ch, uid) => ch.status === 'pending' && ch.b_user_id === uid ? 'active' : null))
+
+app.post('/:id/decline', (c) =>
+  transition(c, (ch, uid) => ch.status === 'pending' && ch.b_user_id === uid ? 'cancelled' : null))
+
+app.post('/:id/rematch', async (c) => {
+  const userId = await getAuthedUserId(c.req.raw)
+  if (!userId) return unauthorized()
+  const supabase = createUserClient(c.req.raw)
+
+  const { data: prior } = await supabase
+    .from('challenges').select('*').eq('id', c.req.param('id')).maybeSingle()
+  if (!prior) return errorResponse(404, 'not_found', 'No such challenge.')
+  if (prior.status !== 'completed') {
+    return errorResponse(409, 'invalid_transition', 'Only completed challenges can be rematched.')
+  }
+
+  const days = prior.type === 'daily' ? 1 : prior.type === 'monthly' ? 30 : 7
+  const opponent = prior.a_user_id === userId ? prior.b_user_id : prior.a_user_id
+  const { data, error } = await supabase
+    .from('challenges')
+    .insert({
+      type: prior.type,
+      a_user_id: userId,
+      b_user_id: opponent,
+      categories: prior.categories,
+      starts_at: new Date().toISOString(),
+      ends_at: new Date(Date.now() + days * 24 * 3600 * 1000).toISOString(),
+      status: 'active',
+    })
+    .select('*')
+    .single()
+  if (error) return errorResponse(400, 'create_failed', error.message)
+  return json(await enrich(supabase, data as ChallengeRow), 201)
+})
+
+Deno.serve((req) => handleOptions(req) ?? app.fetch(req))

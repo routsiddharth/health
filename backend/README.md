@@ -113,7 +113,14 @@ Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state:
   forged), recompute inline on ingest per touched `local_date` + lazily from
   `GET /scores/today`, `/scores` endpoints. "Today" is bucketed by
   `users.timezone` (the iOS app keeps it synced to the device).
-- B2, B4–B8 planned.
+- **B4 done** — friends, invites (opaque codes; unauth preview is redacted
+  and served via the admin client — note service_role needs explicit GRANTs
+  in this project, nothing is default-granted), 1v1 challenges,
+  `matchup_scores` fed from `recompute_scores()`, lazy-atomic settlement
+  (`settle_due_challenges()` swept on challenge reads). Opponents resolve
+  through the `user_public` view only. Chat is deliberately NOT built
+  (stays mocked in the app; not in plan §5).
+- B2, B5–B8 planned.
 
 `scripts/seed-dev.sh` seeds the iOS dev-login user with a week of events
 across all five categories — run it before demoing the app locally.

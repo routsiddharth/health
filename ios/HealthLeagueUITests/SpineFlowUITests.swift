@@ -58,6 +58,17 @@ final class SpineFlowUITests: XCTestCase {
         //    (proves /timeline returned and mapped).
         let mealCTA = app.staticTexts["Log a meal"]
         XCTAssertTrue(mealCTA.waitForExistence(timeout: 10), "Timeline should render (meal CTA present)")
+
+        // -- Duel tab: fresh user has no challenge → live empty state, and
+        //    Invite mints a real code from POST /invites.
+        app.buttons["Duel"].firstMatch.tap()
+        let emptyState = app.staticTexts["No duel running"]
+        XCTAssertTrue(emptyState.waitForExistence(timeout: 15), "Live duel should show the no-challenge empty state")
+        app.buttons["+ Invite a rival"].firstMatch.tap()
+        let realCode = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "healthleague.app/i/")
+        ).firstMatch
+        XCTAssertTrue(realCode.waitForExistence(timeout: 15), "Invite screen should show a minted invite link")
     }
 
     /// Same flow with `-seed-health`: the app writes HK samples on connect,

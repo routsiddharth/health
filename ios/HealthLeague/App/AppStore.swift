@@ -76,6 +76,12 @@ final class AppStore {
     #if DEBUG
     /// Screenshot/UI-test hook: `-screen sleep` etc. jumps straight to a screen.
     private func applyLaunchArguments(_ args: [String] = ProcessInfo.processInfo.arguments) {
+        // `-tab duel` picks the initial tab WITHOUT forcing mock mode —
+        // for live-data visual checks (`-screen` forces mocks and a tab).
+        if let tabFlag = args.firstIndex(of: "-tab"), args.indices.contains(tabFlag + 1),
+           let picked = AppTab(rawValue: args[tabFlag + 1]) {
+            tab = picked
+        }
         guard let flag = args.firstIndex(of: "-screen"), args.indices.contains(flag + 1) else { return }
         didApplyScreenArgument = true
         switch args[flag + 1] {

@@ -202,6 +202,111 @@ enum Mapping {
         return entries
     }
 
+    // MARK: Duel (B4)
+
+    /// One side of a challenge, viewed from `myID`.
+    struct DuelSides {
+        var me: UserPublicDTO
+        var opponent: UserPublicDTO
+        var myTotal: Int
+        var theirTotal: Int
+        var myToday: [String: Int]
+        var theirToday: [String: Int]
+    }
+
+    static func sides(of challenge: ChallengeDTO, myID: UUID) -> DuelSides {
+        let iAmA = challenge.a.id == myID
+        return DuelSides(
+            me: iAmA ? challenge.a : challenge.b,
+            opponent: iAmA ? challenge.b : challenge.a,
+            myTotal: iAmA ? challenge.totals.a : challenge.totals.b,
+            theirTotal: iAmA ? challenge.totals.b : challenge.totals.a,
+            myToday: Dictionary(uniqueKeysWithValues: challenge.today.map { ($0.category, iAmA ? $0.a : $0.b) }),
+            theirToday: Dictionary(uniqueKeysWithValues: challenge.today.map { ($0.category, iAmA ? $0.b : $0.a) })
+        )
+    }
+
+    static let categoryDisplayNames: [String: String] = [
+        "sleep": "Sleep", "activity": "Activity", "recovery": "Recovery",
+        "diet": "Diet", "screen": "Screen time",
+    ]
+
+    static func duelState(challenge: ChallengeDTO?, myID: UUID, now: Date = .now) -> DuelState {
+        guard let challenge else {
+            return DuelState(
+                opponentName: "—", opponentInitial: "?", opponentPalette: .periwinkle,
+                kickerLine: "No duel running", myScore: 0, opponentScore: 0,
+                categories: [], unreadLine: "", hasOpponent: false
+            )
+        }
+        let sides = sides(of: challenge, myID: myID)
+        let opponentName = firstName(of: sides.opponent)
+
+        // "Day N of M" from the challenge window.
+        var kicker = challenge.type.capitalized + " duel"
+        if let start = ISODate.parse(challenge.startsAt), let end = ISODate.parse(challenge.endsAt) {
+            let total = max(1, Int(ceil(end.timeIntervalSince(start) / 86400)))
+            let day = min(total, max(1, Int(now.timeIntervalSince(start) / 86400) + 1))
+            kicker = "Day \(day) of \(total) · \(challenge.type) duel"
+        }
+
+        let categories = challenge.categories.map { category in
+            let mine = sides.myToday[category] ?? 0
+            let theirs = sides.theirToday[category] ?? 0
+            return DuelCategory(
+                name: categoryDisplayNames[category] ?? category.capitalized,
+                mine: mine, theirs: theirs, winning: mine >= theirs
+            )
+        }
+
+        return DuelState(
+            opponentName: opponentName,
+            opponentInitial: String(opponentName.prefix(1)).uppercased(),
+            opponentPalette: palette(for: sides.opponent.id),
+            kickerLine: kicker,
+            myScore: sides.myTotal,
+            opponentScore: sides.theirTotal,
+            categories: categories,
+            unreadLine: "Trash talk & auto-highlights"
+        )
+    }
+
+    /// Orb-line under Today's aura: "you lead Jordan by 35".
+    static func duelLine(challenge: ChallengeDTO?, myID: UUID) -> String? {
+        guard let challenge else { return nil }
+        let sides = sides(of: challenge, myID: myID)
+        let name = firstName(of: sides.opponent)
+        let gap = sides.myTotal - sides.theirTotal
+        if gap > 0 { return "you lead \(name) by \(gap)" }
+        if gap < 0 { return "\(name) leads by \(-gap)" }
+        return "tied with \(name)"
+    }
+
+    /// Sleep-detail comparison bubble vs the active opponent.
+    static func sleepComparison(challenge: ChallengeDTO?, myID: UUID) -> String {
+        guard let challenge, challenge.categories.contains("sleep") else {
+            return "🌙 Start a duel to compare nights"
+        }
+        let sides = sides(of: challenge, myID: myID)
+        let name = firstName(of: sides.opponent)
+        let gap = (sides.myToday["sleep"] ?? 0) - (sides.theirToday["sleep"] ?? 0)
+        if gap > 0 { return "🌙 You beat \(name) on Sleep by +\(gap) today" }
+        if gap < 0 { return "🌙 \(name) beat you on Sleep by \(-gap) today" }
+        return "🌙 Sleep is tied with \(name) today"
+    }
+
+    static func firstName(of user: UserPublicDTO) -> String {
+        user.displayName?.split(separator: " ").first.map(String.init)
+            ?? user.handle ?? "Rival"
+    }
+
+    /// Deterministic avatar palette from the user's id.
+    static func palette(for id: UUID?) -> AvatarPalette {
+        let palettes: [AvatarPalette] = [.periwinkle, .sage, .rose, .gold, .lavender]
+        guard let id else { return .periwinkle }
+        return palettes[abs(id.uuidString.hashValue) % palettes.count]
+    }
+
     // MARK: Sleep detail
 
     /// Composes the drill-down from a 7-day score range + the raw timeline

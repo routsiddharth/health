@@ -380,6 +380,11 @@ allow_dynamic_registration = false
 # verify a caller JWT against yet.
 verify_jwt = false
 
+[functions.invites]
+# GET /invites/:code is an unauthenticated preview (shared-link recipients
+# haven't onboarded yet); POST / and /:code/redeem enforce auth in-handler.
+verify_jwt = false
+
 [edge_runtime]
 enabled = true
 # Supported request policies: `oneshot`, `per_worker`.

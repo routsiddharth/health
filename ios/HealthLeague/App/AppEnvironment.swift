@@ -42,7 +42,8 @@ enum AppEnvironment {
         return AppStore(
             api: LiveAPIClient(backend: backend),
             health: LiveHealthProvider(backend: backend),
-            auth: auth
+            auth: auth,
+            realtime: PollingRealtimeClient(backend: backend)
         )
     }
 

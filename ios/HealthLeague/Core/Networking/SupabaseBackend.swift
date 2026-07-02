@@ -86,6 +86,25 @@ struct SupabaseBackend: Sendable {
         return try await transport.get("scores", query: query)
     }
 
+    // MARK: Social (B4)
+
+    func listChallenges(status: String? = nil) async throws -> [ChallengeDTO] {
+        var query: [URLQueryItem] = []
+        if let status { query.append(URLQueryItem(name: "status", value: status)) }
+        return try await transport.get("challenges", query: query)
+    }
+
+    func getChallenge(id: UUID) async throws -> ChallengeDTO {
+        try await transport.get("challenges/\(id.uuidString.lowercased())")
+    }
+
+    func createInvite(type: String = "duel") async throws -> InviteDTO {
+        try await transport.send(
+            method: "POST", path: "invites",
+            body: ["type": type]
+        )
+    }
+
     // MARK: Sync cursors
 
     func listCursors() async throws -> [SyncCursorDTO] {

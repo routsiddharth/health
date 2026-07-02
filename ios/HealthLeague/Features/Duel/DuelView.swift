@@ -9,7 +9,9 @@ struct DuelView: View {
 
     var body: some View {
         AuraScreen(clearsTabBar: true) {
-            if let duel = store.duel {
+            if let duel = store.duel, !duel.hasOpponent {
+                emptyState
+            } else if let duel = store.duel {
                 VStack(spacing: 3) {
                     KickerText(text: duel.kickerLine)
                     Text("You vs \(duel.opponentName)")
@@ -47,6 +49,30 @@ struct DuelView: View {
         .task { await store.loadDuel() }
         .task { await listenForScores() }
         .animation(.spring(response: 0.5, dampingFraction: 0.85), value: store.duel == nil)
+    }
+
+    // MARK: Empty state (live, no active challenge)
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Orb(size: 120, style: .dim)
+                .padding(.top, 60)
+            Text("No duel running")
+                .font(.serif(26))
+                .foregroundStyle(Aura.ink)
+                .padding(.top, 10)
+            Text("Challenge a friend to a 7-day matchup —\nscores stay private, bragging rights don't.")
+                .font(.hanken(.medium, 13.5, relativeTo: .footnote))
+                .foregroundStyle(Aura.inkWarm)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+            AuraButton(title: "+ Invite a rival") {
+                push(.invite)
+            }
+            .padding(.top, 14)
+            .padding(.horizontal, 20)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: Orb face-off

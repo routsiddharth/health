@@ -80,6 +80,9 @@ struct DuelState {
     var opponentScore: Int
     var categories: [DuelCategory]
     var unreadLine: String         // "Jordan sent a message"
+    /// False when live and no active challenge exists — DuelView shows the
+    /// invite-a-rival empty state instead. Mock data is always true.
+    var hasOpponent: Bool = true
 }
 
 struct DuelCategory: Identifiable {

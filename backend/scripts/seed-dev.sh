@@ -4,19 +4,23 @@
 # opens onto real scores instead of an empty world. Idempotent: fixed
 # client/provider event ids make re-runs update in place.
 #
-#   ./scripts/seed-dev.sh [email] [password]
+#   ./scripts/seed-dev.sh [email] [password] [phase]
 #
 # Defaults match DevAuthService (dev@healthleague.local / devpass123!).
+# `phase` shifts the day-to-day variation curve — seed rivals with a
+# different phase (e.g. 2) so duels aren't ties.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 EMAIL="${1:-dev@healthleague.local}"
 PASSWORD="${2:-devpass123!}"
+export SEED_PHASE="${3:-0}"
 
 API_URL="http://127.0.0.1:54321"
 STATUS_JSON=$(npx --yes supabase status -o json 2>/dev/null)
 ANON_KEY=$(echo "$STATUS_JSON" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).ANON_KEY))")
 SERVICE_ROLE_KEY=$(echo "$STATUS_JSON" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).SERVICE_ROLE_KEY))")
+DB_URL=$(echo "$STATUS_JSON" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).DB_URL))")
 
 # Create the user if needed (fires handle_new_user, same as any sign-in path).
 curl -sS -o /dev/null -X POST "$API_URL/auth/v1/admin/users" \
@@ -38,6 +42,7 @@ auth -o /dev/null -X POST "$API_URL/functions/v1/connections/manual"
 # timezone (what the simulator uses too).
 node -e '
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+const phase = Number(process.env.SEED_PHASE ?? 0)
 const events = []
 const pad = (n) => String(n).padStart(2, "0")
 
@@ -58,7 +63,7 @@ const shift = (isoWithOffset, minutes) =>
   new Date(new Date(isoWithOffset).getTime() + minutes * 60000).toISOString()
 
 for (let day = 6; day >= 0; day--) {
-  const wobble = Math.sin(day * 1.7) // deterministic day-to-day variation
+  const wobble = Math.sin(day * 1.7 + phase) // deterministic day-to-day variation
   const key = at(day, 12, 0).key
 
   // Sleep: ~7h15m ± 45m across three stages, ending this morning.
@@ -143,4 +148,61 @@ process.stdin.on('data', (d) => {
 })
 "
 rm -f /tmp/seed_events.json
+
+# When seeding the default dev identity, also build the duel world: a rival
+# (Jordan, weaker week via phase), an accepted friendship, and an active
+# challenge already 3 days in — so DuelView opens onto a real matchup.
+if [ "$EMAIL" = "dev@healthleague.local" ] && [ "${SEED_NO_RIVAL:-}" != "1" ]; then
+  echo
+  echo "seeding rival + duel…"
+  RIVAL_EMAIL="rival@healthleague.local"
+  curl -sS -o /dev/null -X POST "$API_URL/auth/v1/admin/users" \
+    -H "Authorization: Bearer $SERVICE_ROLE_KEY" -H "apikey: $SERVICE_ROLE_KEY" -H "Content-Type: application/json" \
+    -d "{\"email\":\"$RIVAL_EMAIL\",\"password\":\"$PASSWORD\",\"email_confirm\":true,\"user_metadata\":{\"given_name\":\"Jordan\",\"family_name\":\"Reyes\"}}" || true
+  SEED_NO_RIVAL=1 "$0" "$RIVAL_EMAIL" "$PASSWORD" 2 > /dev/null
+
+  LOCAL_TZ=$(node -e "console.log(Intl.DateTimeFormat().resolvedOptions().timeZone)")
+  psql "$DB_URL" -q <<SQL
+    with dev as (select u.id from public.users u join auth.users au on au.id = u.id where au.email = '$EMAIL'),
+         rival as (select u.id from public.users u join auth.users au on au.id = u.id where au.email = '$RIVAL_EMAIL')
+    insert into public.friends (user_id, friend_id, status)
+    select dev.id, rival.id, 'accepted' from dev, rival
+    on conflict (user_id, friend_id) do update set status = 'accepted';
+
+    with dev as (select u.id from public.users u join auth.users au on au.id = u.id where au.email = '$EMAIL'),
+         rival as (select u.id from public.users u join auth.users au on au.id = u.id where au.email = '$RIVAL_EMAIL')
+    insert into public.challenges (type, a_user_id, b_user_id, starts_at, ends_at, status)
+    select 'weekly', dev.id, rival.id, now() - interval '3 days', now() + interval '4 days', 'active'
+    from dev, rival
+    where not exists (
+      select 1 from public.challenges c, dev, rival
+      where c.status = 'active'
+        and ((c.a_user_id = dev.id and c.b_user_id = rival.id)
+          or (c.a_user_id = rival.id and c.b_user_id = dev.id))
+    );
+SQL
+
+  # Backfill matchup points: rerun recompute for the challenge window under
+  # each participant's identity (recompute mirrors into active matchups).
+  for WHO in "$EMAIL" "$RIVAL_EMAIL"; do
+    UID_=$(psql "$DB_URL" -tAc "select id from auth.users where email='$WHO';")
+    for BACK in 0 1 2 3; do
+      psql "$DB_URL" -qtAc "
+        set role authenticated;
+        set request.jwt.claims to '{\"sub\":\"$UID_\",\"role\":\"authenticated\"}';
+        select public.recompute_scores(((now() at time zone '$LOCAL_TZ')::date - $BACK));
+      " > /dev/null
+    done
+  done
+
+  echo "duel:"
+  psql "$DB_URL" -tAc "
+    select '  ' || pa.display_name || ' ' || coalesce(ta.pts, 0) || ' vs ' || coalesce(tb.pts, 0) || ' ' || pb.display_name
+    from public.challenges c
+    join public.users pa on pa.id = c.a_user_id
+    join public.users pb on pb.id = c.b_user_id
+    left join lateral (select sum(points) pts from public.matchup_scores where challenge_id = c.id and user_id = c.a_user_id) ta on true
+    left join lateral (select sum(points) pts from public.matchup_scores where challenge_id = c.id and user_id = c.b_user_id) tb on true
+    where c.status = 'active' limit 1;"
+fi
 echo "done — sign in as $EMAIL in the app."

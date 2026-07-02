@@ -95,6 +95,51 @@ final class DTOFixtureTests: XCTestCase {
         XCTAssertEqual(metrics.first { $0.kind == .diet }?.value, 0, "absent category renders an honest zero")
     }
 
+    func testListChallenges() throws {
+        let challenges = try decodeFixture([ChallengeDTO].self, "listChallenges")
+        let challenge = try XCTUnwrap(challenges.first)
+        XCTAssertEqual(challenge.status, "active")
+        XCTAssertEqual(challenge.today.count, 5)
+        XCTAssertEqual(challenge.totals.a, 412)
+        XCTAssertEqual(challenge.b.displayName, "Jordan Reyes")
+    }
+
+    func testCreateInvite() throws {
+        let invite = try decodeFixture(InviteDTO.self, "createInvite", status: "201")
+        XCTAssertEqual(invite.code, "h7k2m9pq")
+        XCTAssertEqual(invite.url, "healthleague.app/i/h7k2m9pq")
+    }
+
+    func testGetInvitePreview() throws {
+        let preview = try decodeFixture(InvitePreviewDTO.self, "getInvite")
+        XCTAssertFalse(preview.redeemed)
+        XCTAssertEqual(preview.inviter.displayName, "Sidd Rout")
+        XCTAssertNil(preview.inviter.id, "preview must stay redacted — no inviter id")
+    }
+
+    func testDuelMappingSides() throws {
+        let challenges = try decodeFixture([ChallengeDTO].self, "listChallenges")
+        let challenge = try XCTUnwrap(challenges.first)
+        let myID = try XCTUnwrap(challenge.a.id)
+
+        let duel = Mapping.duelState(challenge: challenge, myID: myID)
+        XCTAssertTrue(duel.hasOpponent)
+        XCTAssertEqual(duel.opponentName, "Jordan")
+        XCTAssertEqual(duel.myScore, 412)
+        XCTAssertEqual(duel.opponentScore, 389)
+        XCTAssertEqual(duel.categories.first?.name, "Sleep")
+        XCTAssertEqual(duel.categories.first?.mine, 92)
+        XCTAssertTrue(duel.categories.first?.winning == true)
+
+        XCTAssertEqual(Mapping.duelLine(challenge: challenge, myID: myID), "you lead Jordan by 23")
+        // Viewed from the other side, everything flips.
+        let theirID = try XCTUnwrap(challenge.b.id)
+        XCTAssertEqual(Mapping.duelLine(challenge: challenge, myID: theirID), "Sidd leads by 23")
+
+        let empty = Mapping.duelState(challenge: nil, myID: myID)
+        XCTAssertFalse(empty.hasOpponent)
+    }
+
     // MARK: Error envelope
 
     func testErrorEnvelope() throws {

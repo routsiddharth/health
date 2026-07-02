@@ -171,6 +171,87 @@ TODAY_STATUS=$(auth -o /dev/null -w "%{http_code}" "$API_URL/functions/v1/scores
 check "GET /scores/today (lazy recompute path) -> 200" "$TODAY_STATUS" "200"
 
 echo
+echo "== B4: invites + friends + challenges =="
+
+# Rival user B.
+B_EMAIL="smoketest-b-$$@example.com"
+B_CREATE=$(curl -sS -X POST "$API_URL/auth/v1/admin/users" \
+  -H "Authorization: Bearer $SERVICE_ROLE_KEY" -H "apikey: $SERVICE_ROLE_KEY" -H "Content-Type: application/json" \
+  -d "{\"email\":\"$B_EMAIL\",\"password\":\"testpass123!\",\"email_confirm\":true,\"user_metadata\":{\"given_name\":\"Jordan\",\"family_name\":\"Reyes\"}}")
+B_USER_ID=$(echo "$B_CREATE" | node -e "process.stdin.on('data',d=>{try{console.log(JSON.parse(d).id)}catch(e){}})")
+B_TOKEN=$(curl -sS -X POST "$API_URL/auth/v1/token?grant_type=password" \
+  -H "apikey: $ANON_KEY" -H "Content-Type: application/json" \
+  -d "{\"email\":\"$B_EMAIL\",\"password\":\"testpass123!\"}" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).access_token))")
+authb() { curl -sS -H "apikey: $ANON_KEY" -H "Authorization: Bearer $B_TOKEN" -H "Content-Type: application/json" "$@"; }
+
+INVITE_STATUS=$(auth -o /tmp/b4_invite.json -w "%{http_code}" -X POST "$API_URL/functions/v1/invites" -d '{"type":"duel"}')
+check "POST /invites -> 201" "$INVITE_STATUS" "201"
+INVITE_CODE=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_invite.json')).code)")
+
+# Unauth preview: apikey only, NO bearer — redacted inviter fields.
+PREVIEW=$(curl -sS "$API_URL/functions/v1/invites/$INVITE_CODE" -H "apikey: $ANON_KEY")
+check "unauth GET /invites/:code shows inviter" "$(echo "$PREVIEW" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).inviter.display_name))")" "Sidd Rout"
+check "preview is redacted (no inviter id)" "$(echo "$PREVIEW" | node -e "process.stdin.on('data',d=>{const p=JSON.parse(d);console.log(Boolean(p.inviter.id || p.inviter_id))})")" "false"
+BOGUS_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "$API_URL/functions/v1/invites/nope1234" -H "apikey: $ANON_KEY")
+check "preview of bogus code -> 404" "$BOGUS_STATUS" "404"
+
+REDEEM_STATUS=$(authb -o /tmp/b4_redeem.json -w "%{http_code}" -X POST "$API_URL/functions/v1/invites/$INVITE_CODE/redeem")
+check "POST redeem -> 200, challenge active" "$REDEEM_STATUS/$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_redeem.json')).challenge.status)")" "200/active"
+CHALLENGE_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_redeem.json')).challenge.id)")
+
+REDEEM_AGAIN=$(authb -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/invites/$INVITE_CODE/redeem")
+check "second redeem -> 409" "$REDEEM_AGAIN" "409"
+
+auth -o /tmp/b4_invite2.json -X POST "$API_URL/functions/v1/invites" -d '{"type":"duel"}'
+SELF_CODE=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_invite2.json')).code)")
+SELF_STATUS=$(auth -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/invites/$SELF_CODE/redeem")
+check "self-redeem -> 400" "$SELF_STATUS" "400"
+
+FRIENDS_A=$(auth -s "$API_URL/functions/v1/friends" | node -e "process.stdin.on('data',d=>{const f=JSON.parse(d);console.log(f.length+'/'+f[0].status+'/'+f[0].friend.display_name)})")
+check "GET /friends (A) shows accepted Jordan" "$FRIENDS_A" "1/accepted/Jordan Reyes"
+
+# B ingests steps TODAY (dynamic date) -> matchup points appear for B.
+TODAY_UTC=$(date -u +%Y-%m-%d)
+authb -o /dev/null -X POST "$API_URL/functions/v1/ingest/events" -d "{\"events\":[
+  {\"source\":\"apple_health\",\"type_identifier\":\"HKQuantityTypeIdentifierStepCount\",\"uuid\":\"b4-steps-$$\",\"start_date\":\"${TODAY_UTC}T10:00:00Z\",\"value\":12000,\"unit\":\"count\",\"timezone\":\"UTC\"}]}"
+
+auth -s "$API_URL/functions/v1/challenges?status=active" > /tmp/b4_list.json
+check "GET /challenges?status=active lists the duel" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_list.json')).length)")" "1"
+check "enrichment has both profiles" "$(node -e "const c=JSON.parse(require('fs').readFileSync('/tmp/b4_list.json'))[0];console.log(c.a.display_name+'/'+c.b.display_name)")" "Sidd Rout/Jordan Reyes"
+check "B's ingested day mirrors into matchup points" "$(node -e "const c=JSON.parse(require('fs').readFileSync('/tmp/b4_list.json'))[0];console.log(c.totals.b > 0)")" "true"
+check "today[] covers all 5 categories" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_list.json'))[0].today.length)")" "5"
+
+# RLS: a third party must not see the challenge or its points.
+C_EMAIL="smoketest-c-$$@example.com"
+curl -sS -o /dev/null -X POST "$API_URL/auth/v1/admin/users" \
+  -H "Authorization: Bearer $SERVICE_ROLE_KEY" -H "apikey: $SERVICE_ROLE_KEY" -H "Content-Type: application/json" \
+  -d "{\"email\":\"$C_EMAIL\",\"password\":\"testpass123!\",\"email_confirm\":true}"
+C_TOKEN=$(curl -sS -X POST "$API_URL/auth/v1/token?grant_type=password" \
+  -H "apikey: $ANON_KEY" -H "Content-Type: application/json" \
+  -d "{\"email\":\"$C_EMAIL\",\"password\":\"testpass123!\"}" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).access_token))")
+C_SEES=$(curl -sS "$API_URL/functions/v1/challenges" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $C_TOKEN" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).length))")
+check "third party sees no challenges (RLS)" "$C_SEES" "0"
+
+# Settlement: expected winner = whoever leads now; shift ends_at into the
+# past and any read settles it atomically.
+EXPECTED_WINNER=$(node -e "
+const c = JSON.parse(require('fs').readFileSync('/tmp/b4_list.json'))[0]
+console.log(c.totals.a > c.totals.b ? c.a.id : c.totals.b > c.totals.a ? c.b.id : 'null')")
+psql "$DB_URL" -tAc "update public.challenges set ends_at = now() - interval '1 hour' where id='$CHALLENGE_ID';" >/dev/null
+auth -s "$API_URL/functions/v1/challenges/$CHALLENGE_ID" > /tmp/b4_settled.json
+check "expired active settles to completed on read" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_settled.json')).status)")" "completed"
+check "winner frozen to points leader" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_settled.json')).winner_id ?? 'null')")" "$EXPECTED_WINNER"
+
+REMATCH_STATUS=$(auth -o /tmp/b4_rematch.json -w "%{http_code}" -X POST "$API_URL/functions/v1/challenges/$CHALLENGE_ID/rematch")
+check "rematch -> 201 new active challenge" "$REMATCH_STATUS/$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_rematch.json')).status)")" "201/active"
+
+# Clean up B and C accounts (A is deleted in the final section).
+curl -sS -o /dev/null -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $B_TOKEN"
+curl -sS -o /dev/null -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $C_TOKEN"
+B_REMAINS=$(psql "$DB_URL" -tAc "select count(*) from public.users where id='$B_USER_ID';")
+check "rival DELETE /me cascades" "$B_REMAINS" "0"
+
+echo
 echo "== cleanup: DELETE /me cascades everything =="
 
 DELETE_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN")
@@ -188,7 +269,7 @@ check "DELETE /me cascades sync_cursors rows" "$REMAINING_CURSORS" "0"
 REMAINING_SCORES=$(psql "$DB_URL" -tAc "select (select count(*) from public.daily_scores where user_id='$USER_ID') + (select count(*) from public.aura_scores where user_id='$USER_ID') + (select count(*) from public.baselines where user_id='$USER_ID');")
 check "DELETE /me cascades scoring rows" "$REMAINING_SCORES" "0"
 
-rm -f /tmp/me_get.json /tmp/me_patch.json /tmp/conn.json /tmp/ingest1.json /tmp/ingest2.json /tmp/cursor.json /tmp/b3_ingest.json /tmp/b3_scores.json
+rm -f /tmp/me_get.json /tmp/me_patch.json /tmp/conn.json /tmp/ingest1.json /tmp/ingest2.json /tmp/cursor.json /tmp/b3_ingest.json /tmp/b3_scores.json /tmp/b4_invite.json /tmp/b4_invite2.json /tmp/b4_redeem.json /tmp/b4_list.json /tmp/b4_settled.json /tmp/b4_rematch.json
 
 echo
 echo "$pass passed, $fail failed"

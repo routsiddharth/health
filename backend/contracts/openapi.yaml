@@ -509,6 +509,330 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /invites:
+    post:
+      operationId: createInvite
+      summary: Mint a shareable invite code (7-day expiry). Duel invites start a matchup on redeem.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type: { type: string, enum: [duel, league], default: duel }
+                payload:
+                  type: object
+                  description: 'Duel config: {type: daily|weekly|monthly, categories: [...]}.'
+            examples:
+              default:
+                value: { type: duel }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invite' }
+              examples:
+                default:
+                  value:
+                    id: 6f0f0a10-0000-4000-8000-000000000001
+                    code: h7k2m9pq
+                    inviter_id: d8064dfe-ba24-4439-b745-ba54bb35f783
+                    type: duel
+                    payload: {}
+                    expires_at: '2026-07-10T12:00:00+00:00'
+                    redeemed_by: null
+                    redeemed_at: null
+                    created_at: '2026-07-03T12:00:00+00:00'
+                    url: healthleague.app/i/h7k2m9pq
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /invites/{code}:
+    get:
+      operationId: getInvite
+      summary: Unauthenticated invite preview — redacted inviter display fields only.
+      security: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, type, inviter, expires_at, redeemed]
+                properties:
+                  code: { type: string }
+                  type: { type: string, enum: [duel, league] }
+                  inviter: { $ref: '#/components/schemas/UserPublic' }
+                  expires_at: { type: string, format: date-time }
+                  redeemed: { type: boolean }
+              examples:
+                default:
+                  value:
+                    code: h7k2m9pq
+                    type: duel
+                    inviter: { display_name: Sidd Rout, handle: sidd, avatar_url: null }
+                    expires_at: '2026-07-10T12:00:00+00:00'
+                    redeemed: false
+        '404':
+          description: No such invite.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /invites/{code}/redeem:
+    post:
+      operationId: redeemInvite
+      summary: Redeem an invite — creates the friendship and (for duels) starts the matchup immediately.
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Redeemed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge, friend_status]
+                properties:
+                  challenge:
+                    oneOf:
+                      - $ref: '#/components/schemas/ChallengeRow'
+                      - type: 'null'
+                  friend_status: { type: string }
+        '409':
+          description: Already redeemed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '410':
+          description: Expired.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /friends:
+    get:
+      operationId: listFriends
+      summary: Friendships (either direction) with public display data.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, status, since, friend]
+                  properties:
+                    id: { type: string, format: uuid }
+                    status: { type: string, enum: [pending, accepted, blocked] }
+                    since: { type: string, format: date-time }
+                    friend:
+                      oneOf:
+                        - $ref: '#/components/schemas/UserPublic'
+                        - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createFriend
+      summary: Send a friend request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Created (pending).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /friends/{id}/block:
+    post:
+      operationId: blockFriend
+      summary: Block a friendship edge.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Blocked.
+        '404':
+          description: No such friendship.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /challenges:
+    get:
+      operationId: listChallenges
+      summary: The caller's challenges (enriched for the duel screen). Sweeps due settlements first.
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, active, completed, cancelled, expired] }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Challenge' }
+              examples:
+                default:
+                  value:
+                    - id: 7c1d2e30-0000-4000-8000-000000000001
+                      type: weekly
+                      status: active
+                      starts_at: '2026-06-30T12:00:00+00:00'
+                      ends_at: '2026-07-07T12:00:00+00:00'
+                      categories: [sleep, activity, recovery, diet, screen]
+                      winner_id: null
+                      a: { id: d8064dfe-ba24-4439-b745-ba54bb35f783, display_name: Sidd Rout, handle: sidd, avatar_url: null }
+                      b: { id: 1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b, display_name: Jordan Reyes, handle: jordan, avatar_url: null }
+                      totals: { a: 412, b: 389 }
+                      today:
+                        - { category: sleep, a: 92, b: 80 }
+                        - { category: activity, a: 78, b: 88 }
+                        - { category: recovery, a: 84, b: 72 }
+                        - { category: diet, a: 71, b: 64 }
+                        - { category: screen, a: 63, b: 79 }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createChallenge
+      summary: Challenge a friend directly (pending until they accept).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [opponent_id]
+              properties:
+                opponent_id: { type: string, format: uuid }
+                type: { type: string, enum: [daily, weekly, monthly], default: weekly }
+                categories:
+                  type: array
+                  items: { type: string, enum: [sleep, activity, recovery, diet, screen] }
+      responses:
+        '201':
+          description: Created (pending).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Challenge' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /challenges/{id}:
+    get:
+      operationId: getChallenge
+      summary: One challenge, enriched.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Challenge' }
+        '404':
+          description: Not found or not a participant.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /challenges/{id}/accept:
+    post:
+      operationId: acceptChallenge
+      summary: Accept a pending challenge (recipient only).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Now active.
+        '409':
+          description: Not pending / not the recipient.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /challenges/{id}/decline:
+    post:
+      operationId: declineChallenge
+      summary: Decline a pending challenge (recipient only).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Cancelled.
+        '409':
+          description: Not pending / not the recipient.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /challenges/{id}/rematch:
+    post:
+      operationId: rematchChallenge
+      summary: Start a new active challenge against the same opponent (completed challenges only).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: New challenge created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Challenge' }
+        '409':
+          description: Prior challenge not completed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
 components:
   parameters:
     SourcePathParam:
@@ -687,3 +1011,73 @@ components:
         breakdown:
           type: object
           additionalProperties: { type: integer }
+
+    UserPublic:
+      type: object
+      description: The only projection of another user a client ever sees (§9).
+      properties:
+        id: { type: string, format: uuid }
+        display_name: { type: [string, 'null'] }
+        handle: { type: [string, 'null'] }
+        avatar_url: { type: [string, 'null'] }
+
+    Invite:
+      type: object
+      required: [id, code, inviter_id, type, expires_at, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        inviter_id: { type: string, format: uuid }
+        type: { type: string, enum: [duel, league] }
+        payload: { type: object }
+        expires_at: { type: string, format: date-time }
+        redeemed_by: { type: [string, 'null'], format: uuid }
+        redeemed_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        url: { type: string, description: Shareable link path for the code. }
+
+    ChallengeRow:
+      type: object
+      description: Bare challenges table row (redeem response).
+      required: [id, type, a_user_id, b_user_id, status, starts_at, ends_at]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [daily, weekly, monthly] }
+        a_user_id: { type: string, format: uuid }
+        b_user_id: { type: string, format: uuid }
+        categories: { type: array, items: { type: string } }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        status: { type: string, enum: [pending, active, completed, cancelled, expired] }
+        winner_id: { type: [string, 'null'], format: uuid }
+
+    Challenge:
+      type: object
+      description: Enriched challenge for duel screens — profiles + precomputed points.
+      required: [id, type, status, starts_at, ends_at, categories, a, b, totals, today]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [daily, weekly, monthly] }
+        status: { type: string, enum: [pending, active, completed, cancelled, expired] }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        categories: { type: array, items: { type: string } }
+        winner_id: { type: [string, 'null'], format: uuid }
+        a: { $ref: '#/components/schemas/UserPublic' }
+        b: { $ref: '#/components/schemas/UserPublic' }
+        totals:
+          type: object
+          required: [a, b]
+          properties:
+            a: { type: integer }
+            b: { type: integer }
+        today:
+          type: array
+          description: Latest scored day's per-category points for both sides.
+          items:
+            type: object
+            required: [category, a, b]
+            properties:
+              category: { type: string }
+              a: { type: integer }
+              b: { type: integer }

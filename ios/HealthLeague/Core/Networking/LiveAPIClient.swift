@@ -24,6 +24,7 @@ struct LiveAPIClient: APIClient {
         async let connections = backend.listConnections()
         async let timeline = backend.getTimeline(from: yesterday, to: today)
         async let scores = backend.getScoresToday()
+        async let challenges = backend.listChallenges(status: "active")
         let mock = try await fallback.todaySnapshot()
 
         // Keep the server's "today" honest: scores bucket by profile
@@ -37,13 +38,17 @@ struct LiveAPIClient: APIClient {
             }
         }
 
-        return try await Mapping.todaySnapshot(
+        var snapshot = try await Mapping.todaySnapshot(
             user: profile,
             connections: connections,
             timeline: timeline,
             scores: scores,
             fallback: mock
         )
+        snapshot.duelLine = Mapping.duelLine(
+            challenge: try await challenges.first, myID: profile.id
+        )
+        return snapshot
     }
 
     func sleepDetail() async throws -> SleepDetail {
@@ -56,12 +61,20 @@ struct LiveAPIClient: APIClient {
         )
         async let range = backend.getScores(from: weekAgo, to: today)
         async let timeline = backend.getTimeline(from: yesterday, to: today)
-        let mock = try await fallback.sleepDetail() // comparison line until B4
-        return try await Mapping.sleepDetail(range: range, timeline: timeline, fallback: mock)
+        async let challenges = backend.listChallenges(status: "active")
+        async let me = backend.getMe()
+        let mock = try await fallback.sleepDetail()
+        var detail = try await Mapping.sleepDetail(range: range, timeline: timeline, fallback: mock)
+        detail.comparison = try await Mapping.sleepComparison(
+            challenge: challenges.first, myID: me.id
+        )
+        return detail
     }
 
     func duelState() async throws -> DuelState {
-        try await fallback.duelState() // live in Stage 3 (B4 challenges)
+        async let challenges = backend.listChallenges(status: "active")
+        async let me = backend.getMe()
+        return try await Mapping.duelState(challenge: challenges.first, myID: me.id)
     }
 
     func chatThread() async throws -> ChatThread {
@@ -85,6 +98,13 @@ struct LiveAPIClient: APIClient {
     }
 
     func inviteInfo() async throws -> InviteInfo {
-        try await fallback.inviteInfo() // live in Stage 3 (B4 invites)
+        // Mints a fresh 7-day code per visit (cheap; codes expire). Contact
+        // suggestions stay mock — device-contacts access is out of scope.
+        let invite = try await backend.createInvite()
+        let mock = try await fallback.inviteInfo()
+        return InviteInfo(
+            link: invite.url ?? "healthleague.app/i/\(invite.code)",
+            contacts: mock.contacts
+        )
     }
 }

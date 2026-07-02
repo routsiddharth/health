@@ -1,0 +1,27 @@
+{
+  "path": "/invites",
+  "method": "POST",
+  "request": {
+    "type": "duel"
+  },
+  "responses": {
+    "201": {
+      "id": "6f0f0a10-0000-4000-8000-000000000001",
+      "code": "h7k2m9pq",
+      "inviter_id": "d8064dfe-ba24-4439-b745-ba54bb35f783",
+      "type": "duel",
+      "payload": {},
+      "expires_at": "2026-07-10T12:00:00+00:00",
+      "redeemed_by": null,
+      "redeemed_at": null,
+      "created_at": "2026-07-03T12:00:00+00:00",
+      "url": "healthleague.app/i/h7k2m9pq"
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "path": "/invites/{code}",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "code": "h7k2m9pq",
+      "type": "duel",
+      "inviter": {
+        "display_name": "Sidd Rout",
+        "handle": "sidd",
+        "avatar_url": null
+      },
+      "expires_at": "2026-07-10T12:00:00+00:00",
+      "redeemed": false
+    }
+  }
+}
