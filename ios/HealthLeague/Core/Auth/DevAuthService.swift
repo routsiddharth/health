@@ -28,16 +28,7 @@ struct DevAuthService: AuthService {
     }
 
     func signIn() async throws {
-        let dto: GoTrueSessionDTO
-        do {
-            dto = try await gotrue.passwordGrant(email: email, password: password)
-        } catch let error as APIError where error.isUnauthorized || isBadCredentials(error) {
-            // No such user yet — create it.
-            dto = try await gotrue.signUp(
-                email: email, password: password,
-                givenName: "Dev", familyName: "User"
-            )
-        }
+        let dto = try await withTransientRetry(attemptSignInOnce)
         await sessions.store(Session(dto: dto))
     }
 
@@ -45,11 +36,54 @@ struct DevAuthService: AuthService {
         await sessions.clear()
     }
 
+    private func attemptSignInOnce() async throws -> GoTrueSessionDTO {
+        do {
+            return try await gotrue.passwordGrant(email: email, password: password)
+        } catch let error as APIError where error.isUnauthorized || isBadCredentials(error) {
+            // No such user yet — create it.
+            return try await gotrue.signUp(
+                email: email, password: password,
+                givenName: "Dev", familyName: "User"
+            )
+        }
+    }
+
     private func isBadCredentials(_ error: APIError) -> Bool {
         if case .server(let status, let code, _) = error {
             return status == 400 && code.contains("credentials")
         }
         return false
+    }
+
+    /// Local GoTrue/edge-runtime can transiently fail under load (right after
+    /// `supabase start`, or several signups back to back in UI tests) even
+    /// though the operation would succeed moments later. Retries the whole
+    /// attempt — not just one leg of it — since either the password grant or
+    /// the signup can be the one that hits the hiccup.
+    private func withTransientRetry(
+        _ attempt: () async throws -> GoTrueSessionDTO
+    ) async throws -> GoTrueSessionDTO {
+        let delaysNanoseconds: [UInt64] = [300_000_000, 700_000_000, 1_200_000_000, 2_000_000_000]
+        for delay in delaysNanoseconds {
+            do {
+                return try await attempt()
+            } catch {
+                guard isTransient(error) else { throw error }
+                try? await Task.sleep(nanoseconds: delay)
+            }
+        }
+        return try await attempt()
+    }
+
+    private func isTransient(_ error: Error) -> Bool {
+        switch error as? APIError {
+        case .server(let status, _, _):
+            return status == 408 || status == 425 || status == 429 || (500...599).contains(status)
+        case .invalidResponse:
+            return true
+        default:
+            return false
+        }
     }
 
     private static func argument(_ flag: String, in args: [String]) -> String? {
