@@ -1242,6 +1242,62 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /devices:
+    post:
+      operationId: registerDevice
+      summary: Register an APNs token. Reassigns an existing token to the caller if it was previously registered by a different account (same physical device, different signed-in user).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+                platform: { type: string, enum: [apns], default: apns }
+              examples:
+                default:
+                  value: { token: a1b2c3d4e5f6 }
+      responses:
+        '201':
+          description: Registered.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceToken' }
+        '400':
+          description: Missing token.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      operationId: unregisterDevice
+      summary: Unregister a token (e.g. on sign-out). Not in backend-plan.md §5 verbatim — added since nothing else stops push to a signed-out device.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+              examples:
+                default:
+                  value: { token: a1b2c3d4e5f6 }
+      responses:
+        '204':
+          description: Unregistered.
+        '400':
+          description: Missing token.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
 components:
   parameters:
     SourcePathParam:
@@ -1407,6 +1463,17 @@ components:
         granted: { type: boolean }
         granted_at: { type: string, format: date-time }
         revoked_at: { type: [string, 'null'], format: date-time }
+
+    DeviceToken:
+      type: object
+      required: [id, user_id, token, platform, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        token: { type: string }
+        platform: { type: string, enum: [apns] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
 
     CategoryScore:
       type: object

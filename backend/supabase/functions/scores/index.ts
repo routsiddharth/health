@@ -3,9 +3,10 @@
 // read); /today lazily recomputes once if the day has no aura row yet
 // (covers "first open of the day before any new ingest").
 import { Hono } from 'jsr:@hono/hono@^4'
-import { createUserClient, getAuthedUserId } from '../_shared/supabase-clients.ts'
+import { createAdminClient, createUserClient, getAuthedUserId } from '../_shared/supabase-clients.ts'
 import { handleOptions } from '../_shared/cors.ts'
 import { json, errorResponse, unauthorized } from '../_shared/responses.ts'
+import { drainPushOutbox } from '../_shared/push.ts'
 
 const app = new Hono().basePath('/scores')
 
@@ -79,6 +80,8 @@ app.get('/today', async (c) => {
   const { data: prior } = await supabase
     .from('aura_scores').select('score')
     .eq('user_id', userId).eq('local_date', yesterday).maybeSingle()
+
+  await drainPushOutbox(createAdminClient(), userId)
 
   return json({
     local_date: today,

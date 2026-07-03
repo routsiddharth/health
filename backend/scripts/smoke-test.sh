@@ -350,6 +350,36 @@ B_REMAINS=$(psql "$DB_URL" -tAc "select count(*) from public.users where id='$B_
 check "rival DELETE /me cascades" "$B_REMAINS" "0"
 
 echo
+echo "== B6: notifications + realtime =="
+
+DEVICE_TOKEN="test-device-token-$$"
+REGISTER_STATUS=$(auth -o /tmp/device.json -w "%{http_code}" -X POST "$API_URL/functions/v1/devices" -d "{\"token\":\"$DEVICE_TOKEN\"}")
+check "POST /devices -> 201" "$REGISTER_STATUS" "201"
+check "registered token matches" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/device.json')).token)")" "$DEVICE_TOKEN"
+
+# Re-registering the same token (e.g. app relaunch) must not duplicate the row.
+auth -o /dev/null -X POST "$API_URL/functions/v1/devices" -d "{\"token\":\"$DEVICE_TOKEN\"}" >/dev/null
+DEVICE_ROW_COUNT=$(psql "$DB_URL" -tAc "select count(*) from public.device_tokens where token='$DEVICE_TOKEN';")
+check "re-registering the same token does not duplicate" "$DEVICE_ROW_COUNT" "1"
+
+# The B4 settlement earlier in this run should have enqueued (and, since
+# GET /challenges drains inline, already sent) a push to this user.
+DUEL_PUSH_COUNT=$(psql "$DB_URL" -tAc "select count(*) from public.push_outbox where user_id='$USER_ID' and body ilike '%duel%';")
+check "settlement enqueued a duel-result push" "$DUEL_PUSH_COUNT" "1"
+DUEL_PUSH_SENT=$(psql "$DB_URL" -tAc "select count(*) from public.push_outbox where user_id='$USER_ID' and body ilike '%duel%' and sent_at is not null;")
+check "GET /challenges drained it inline (sent_at set)" "$DUEL_PUSH_SENT" "1"
+
+DEREGISTER_STATUS=$(auth -o /dev/null -w "%{http_code}" -X DELETE "$API_URL/functions/v1/devices" -d "{\"token\":\"$DEVICE_TOKEN\"}")
+check "DELETE /devices -> 204" "$DEREGISTER_STATUS" "204"
+DEVICE_ROW_COUNT_AFTER=$(psql "$DB_URL" -tAc "select count(*) from public.device_tokens where token='$DEVICE_TOKEN';")
+check "DELETE /devices removes the row" "$DEVICE_ROW_COUNT_AFTER" "0"
+
+REALTIME_TABLE_COUNT=$(psql "$DB_URL" -tAc "select count(*) from pg_publication_tables where pubname='supabase_realtime' and tablename in ('aura_scores','matchup_scores','standings','challenges');")
+check "4 scoring/social tables added to supabase_realtime" "$REALTIME_TABLE_COUNT" "4"
+
+rm -f /tmp/device.json
+
+echo
 echo "== cleanup: DELETE /me cascades everything =="
 
 DELETE_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN")
@@ -369,6 +399,9 @@ check "DELETE /me cascades scoring rows" "$REMAINING_SCORES" "0"
 
 REMAINING_CONSENT=$(psql "$DB_URL" -tAc "select (select count(*) from public.privacy_settings where user_id='$USER_ID') + (select count(*) from public.consent_records where user_id='$USER_ID');")
 check "DELETE /me cascades consent + privacy rows" "$REMAINING_CONSENT" "0"
+
+REMAINING_PUSH=$(psql "$DB_URL" -tAc "select (select count(*) from public.device_tokens where user_id='$USER_ID') + (select count(*) from public.push_outbox where user_id='$USER_ID');")
+check "DELETE /me cascades device_tokens + push_outbox rows" "$REMAINING_PUSH" "0"
 
 rm -f /tmp/me_get.json /tmp/me_patch.json /tmp/conn.json /tmp/ingest1.json /tmp/ingest2.json /tmp/cursor.json /tmp/b3_ingest.json /tmp/b3_scores.json /tmp/b4_invite.json /tmp/b4_invite2.json /tmp/b4_redeem.json /tmp/b4_list.json /tmp/b4_settled.json /tmp/b4_rematch.json /tmp/b5_league.json /tmp/b5_standings.json /tmp/b5_recap.json
 

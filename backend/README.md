@@ -150,7 +150,28 @@ Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state:
   to `revoked` and drops `oauth_tokens` (§9). `PATCH /consent/settings` isn't
   in backend-plan.md §5 verbatim — added since `privacy_settings` needs a
   mutation path and the plan doesn't give it one.
-- B6–B8 planned.
+- **B6 done** — `device_tokens` (unique on `token`, not `(user_id, token)`,
+  since the same physical device gets reassigned to a different account on
+  sign-out/sign-in; registration goes through `register_device()` rather
+  than a raw upsert because RLS's `UPDATE ... using` clause checks the row's
+  *current* owner, which would block exactly that reassignment) and
+  `push_outbox`, drained inline by whichever edge-function handler already
+  calls the RPC that triggered the event (`recompute_scores` for the
+  lead-change/"comeback" trigger, `settle_due_challenges` for the duel
+  result) — no queue/worker, same "lazy, not a real job runner" shape as
+  everything else in this project. `PushSender` is a stubbed interface
+  (`_shared/push.ts`, same pattern as the planned Meal Analyzer, §11) — swap
+  the no-op for a real APNs sender once there's a signing team; the
+  trigger/payload logic is real today, only delivery is stubbed.
+  `POST/DELETE /devices`; `DELETE` isn't in backend-plan.md §5 verbatim but
+  sign-out needs a way to stop pushing to a device. Realtime: the four
+  tables a live UI would subscribe to (`aura_scores`, `matchup_scores`,
+  `standings`, `challenges`) are added to the `supabase_realtime`
+  publication — Postgres Changes filters each subscriber's broadcast through
+  the same RLS policies already in force, so this is backend-complete with
+  no separate authorization layer to build. No client consumes it yet (iOS
+  still uses `PollingRealtimeClient`).
+- B7–B8 planned.
 
 `scripts/seed-dev.sh` seeds the iOS dev-login user with a week of events
 across all five categories — run it before demoing the app locally.

@@ -2,12 +2,13 @@
 // per-item: safe to retry a whole batch after a partial failure or a lost
 // response. Each item is independent — one bad event doesn't fail the batch.
 import { Hono } from 'jsr:@hono/hono@^4'
-import { createUserClient, getAuthedUserId } from '../_shared/supabase-clients.ts'
+import { createAdminClient, createUserClient, getAuthedUserId } from '../_shared/supabase-clients.ts'
 import { handleOptions } from '../_shared/cors.ts'
 import { json, errorResponse, unauthorized } from '../_shared/responses.ts'
 import { appleHealthAdapter, type RawAppleHealthSample } from '../_shared/adapters/appleHealth.ts'
 import { manualAdapter, type RawManualEntry } from '../_shared/adapters/manual.ts'
 import { AdapterError, type NormalizedEvent } from '../_shared/adapters/types.ts'
+import { drainPushOutbox } from '../_shared/push.ts'
 
 const app = new Hono().basePath('/ingest')
 
@@ -105,6 +106,12 @@ app.post('/events', async (c) => {
       if (error) console.error(`recompute_scores(${localDate}) failed: ${error.message}`)
     }
   }
+
+  // Best-effort: a recompute above may have enqueued a push for this same
+  // caller (e.g. their own recompute overtook someone, so THEY don't get a
+  // push — but this also drains anything already sitting in their outbox
+  // from an earlier request, same as any other lazy-drain point below).
+  await drainPushOutbox(createAdminClient(), userId)
 
   return json({ succeeded, failed: results.length - succeeded, results })
 })

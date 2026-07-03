@@ -7,10 +7,11 @@
 // Every read first sweeps settlement (settle_due_challenges) so expired
 // actives freeze their winner exactly once.
 import { Hono } from 'jsr:@hono/hono@^4'
-import { createUserClient, getAuthedUserId } from '../_shared/supabase-clients.ts'
+import { createAdminClient, createUserClient, getAuthedUserId } from '../_shared/supabase-clients.ts'
 import { handleOptions } from '../_shared/cors.ts'
 import { json, errorResponse, unauthorized } from '../_shared/responses.ts'
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@^2'
+import { drainPushOutbox } from '../_shared/push.ts'
 
 const app = new Hono().basePath('/challenges')
 
@@ -83,6 +84,7 @@ app.get('/', async (c) => {
   const supabase = createUserClient(c.req.raw)
 
   await supabase.rpc('settle_due_challenges')
+  await drainPushOutbox(createAdminClient(), userId)
 
   let query = supabase.from('challenges').select('*').order('created_at', { ascending: false })
   const status = c.req.query('status')
@@ -100,6 +102,7 @@ app.get('/:id', async (c) => {
   const supabase = createUserClient(c.req.raw)
 
   await supabase.rpc('settle_due_challenges')
+  await drainPushOutbox(createAdminClient(), userId)
 
   const { data, error } = await supabase
     .from('challenges').select('*').eq('id', c.req.param('id')).maybeSingle()
