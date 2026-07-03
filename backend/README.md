@@ -102,6 +102,18 @@ deny for those roles), independent of whatever encryption scheme lands when
 WHOOP OAuth is built (B7). Don't add a policy to this table without a strong
 reason.
 
+**`smoke-test.sh` sections share one user and one 14-day scoring window —
+test dates need deliberate isolation.** `recompute_scores()` looks back 13
+days from whatever `local_date` it's given. Any two sections that ingest
+activity/sleep/etc. for the *same user* within 14 days of each other feed the
+same baseline computation, and crossing the `count(*) >= 3` distinct-days
+threshold flips scoring from population defaults to a real (and, with only a
+couple of synthetic points, badly skewed) personal baseline — silently
+changing an *earlier* section's expected numbers. When adding a new
+ingest-and-check block to the smoke test, either reuse an existing section's
+exact dates or pick one far outside 14 days of every other section's dates
+(B2's privacy-toggle probe event uses 2026-01-01 for exactly this reason).
+
 ## Milestones
 
 Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state:
@@ -127,7 +139,18 @@ Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state:
   Cross-member numbers go through `all_time_stats()` (league-mates only)
   and the standings table — the §9 shareable tier (scores/wins/badges),
   never raw health rows.
-- B2, B6–B8 planned.
+- **B2 done** — `privacy_settings` (one row/user, seeded by `handle_new_user()`)
+  and `consent_records` (append-only in practice: no UPDATE grant at all —
+  the only way to set `revoked_at` is `revoke_consent()`). `recompute_scores()`
+  drops `hidden_categories` before they ever reach `daily_scores`/
+  `aura_scores`/`matchup_scores` — enforced in the function, not just the API.
+  Connecting a source (`POST /connections/:source`) auto-grants read consent;
+  disconnecting and `POST /consent/:source/revoke` both funnel through
+  `revoke_consent()`, which is the one place that flips `source_connections`
+  to `revoked` and drops `oauth_tokens` (§9). `PATCH /consent/settings` isn't
+  in backend-plan.md §5 verbatim — added since `privacy_settings` needs a
+  mutation path and the plan doesn't give it one.
+- B6–B8 planned.
 
 `scripts/seed-dev.sh` seeds the iOS dev-login user with a week of events
 across all five categories — run it before demoing the app locally.

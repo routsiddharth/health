@@ -40,6 +40,13 @@ app.post('/:source', async (c) => {
     .single()
 
   if (error) return errorResponse(400, 'connect_failed', error.message)
+
+  // Connecting a source IS granting read consent for it (§9: "consent as
+  // first-class data"). Best-effort — a failure here shouldn't block the
+  // connection itself, since the connection row is the source of truth for
+  // sync state; consent_records is the audit trail alongside it.
+  await supabase.rpc('grant_consent', { p_source: source, p_category: null, p_scope: 'read' })
+
   return json(data, 201)
 })
 
@@ -49,18 +56,29 @@ app.delete('/:source', async (c) => {
 
   const source = c.req.param('source')
   const supabase = createUserClient(c.req.raw)
-  // Soft revoke, not delete: sync_cursors history stays intact for a
-  // reconnect, and oauth_tokens deletion (when a source has any) is handled
-  // separately once B7 adds real tokens to revoke.
-  const { data, error } = await supabase
+
+  const { data: existing } = await supabase
     .from('source_connections')
-    .update({ status: 'revoked' })
+    .select('*')
     .eq('user_id', userId)
     .eq('source', source)
-    .select('*')
-    .single()
+    .maybeSingle()
+  if (!existing) return errorResponse(404, 'not_found', 'No connection for that source.')
 
-  if (error) return errorResponse(404, 'not_found', 'No connection for that source.')
+  // revoke_consent() does the actual work (status -> revoked, drop tokens):
+  // one place owns "what happens when a source is revoked" (§9), whether
+  // triggered from here or from POST /consent/:source/revoke.
+  const { error } = await supabase.rpc('revoke_consent', {
+    p_source: source, p_category: null, p_scope: null,
+  })
+  if (error) return errorResponse(400, 'revoke_failed', error.message)
+
+  const { data } = await supabase
+    .from('source_connections')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('source', source)
+    .single()
   return json(data)
 })
 

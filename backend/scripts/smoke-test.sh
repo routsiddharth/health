@@ -117,6 +117,61 @@ CURSOR_LIST_COUNT=$(auth -s "$API_URL/functions/v1/sync/cursors" | node -e "proc
 check "GET /sync/cursors lists 1 cursor" "$CURSOR_LIST_COUNT" "1"
 
 echo
+echo "== B2: consent + privacy =="
+
+CONSENT_GET=$(auth -s "$API_URL/functions/v1/consent")
+check "GET /consent has default privacy_settings" \
+  "$(echo "$CONSENT_GET" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).privacy_settings.hidden_categories.length))")" "0"
+check "connecting apple_health (B1) auto-granted consent" \
+  "$(echo "$CONSENT_GET" | node -e "process.stdin.on('data',d=>{const r=JSON.parse(d).consent_records;console.log(r.some(x=>x.source==='apple_health'&&x.scope==='read'&&x.granted))})")" "true"
+
+# Hide 'activity', ingest a fresh day's steps, confirm it never reaches
+# daily_scores — enforced in recompute_scores(), not just the API (§9).
+PATCH_HIDE=$(auth -o /dev/null -w "%{http_code}" -X PATCH "$API_URL/functions/v1/consent/settings" -d '{"hidden_categories":["activity"]}')
+check "PATCH /consent/settings -> 200" "$PATCH_HIDE" "200"
+
+# Deliberately far from every other section's test dates (2026-06-19 to
+# ~today) so it never enters another section's 14-day trailing baseline
+# window (recompute_scores looks back 13 days from whatever date it's given
+# — sharing a window with B3's steps event would shift B3's baseline off
+# its expected default, since count>=3 flips scoring from defaults to a
+# real, skewed baseline).
+HIDE_DAY_UUID="33333333-3333-3333-3333-333333333333"
+HIDE_INGEST_BODY=$(cat <<JSON
+{"events":[{"source":"apple_health","type_identifier":"HKQuantityTypeIdentifierStepCount","uuid":"$HIDE_DAY_UUID","start_date":"2026-01-01T12:00:00Z","timezone":"America/New_York","value":5000,"unit":"count"}]}
+JSON
+)
+auth -o /dev/null -X POST "$API_URL/functions/v1/ingest/events" -d "$HIDE_INGEST_BODY"
+HIDDEN_ROW_COUNT=$(psql "$DB_URL" -tAc "select count(*) from public.daily_scores where user_id='$USER_ID' and local_date='2026-01-01' and category='activity';")
+check "hidden category never reaches daily_scores" "$HIDDEN_ROW_COUNT" "0"
+
+# Un-hide and re-ingest the same (idempotent) event: recompute should now
+# score it, proving the exclusion is live per-recompute, not a one-time flag.
+auth -o /dev/null -X PATCH "$API_URL/functions/v1/consent/settings" -d '{"hidden_categories":[]}'
+auth -o /dev/null -X POST "$API_URL/functions/v1/ingest/events" -d "$HIDE_INGEST_BODY"
+UNHIDDEN_ROW_COUNT=$(psql "$DB_URL" -tAc "select count(*) from public.daily_scores where user_id='$USER_ID' and local_date='2026-01-01' and category='activity';")
+check "un-hiding lets the category score on next recompute" "$UNHIDDEN_ROW_COUNT" "1"
+
+# Whole-source revoke via the dedicated endpoint.
+auth -o /dev/null -X POST "$API_URL/functions/v1/connections/screen_time" >/dev/null
+REVOKE_STATUS=$(auth -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/consent/screen_time/revoke" -d '{}')
+check "POST /consent/:source/revoke -> 204" "$REVOKE_STATUS" "204"
+SCREEN_TIME_STATUS=$(psql "$DB_URL" -tAc "select status from public.source_connections where user_id='$USER_ID' and source='screen_time';")
+check "revoke_consent flips source_connections to revoked" "$SCREEN_TIME_STATUS" "revoked"
+SCREEN_TIME_CONSENT_REVOKED=$(psql "$DB_URL" -tAc "select revoked_at is not null from public.consent_records where user_id='$USER_ID' and source='screen_time' order by granted_at desc limit 1;")
+check "revoke_consent sets revoked_at on the consent record" "$SCREEN_TIME_CONSENT_REVOKED" "t"
+
+# DELETE /connections/:source goes through the same revoke_consent path.
+auth -o /dev/null -X POST "$API_URL/functions/v1/connections/manual" >/dev/null
+DISCONNECT_STATUS=$(auth -o /tmp/disconnect.json -w "%{http_code}" -X DELETE "$API_URL/functions/v1/connections/manual")
+check "DELETE /connections/manual -> 200" "$DISCONNECT_STATUS" "200"
+check "DELETE /connections/manual returns revoked status" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/disconnect.json')).status)")" "revoked"
+MANUAL_CONSENT_REVOKED=$(psql "$DB_URL" -tAc "select revoked_at is not null from public.consent_records where user_id='$USER_ID' and source='manual' order by granted_at desc limit 1;")
+check "DELETE /connections also revokes its consent record" "$MANUAL_CONSENT_REVOKED" "t"
+
+rm -f /tmp/disconnect.json
+
+echo
 echo "== B3: scoring =="
 
 # A full scoreable day on 2026-07-02 (America/New_York). The sleep session
@@ -311,6 +366,9 @@ check "DELETE /me cascades sync_cursors rows" "$REMAINING_CURSORS" "0"
 
 REMAINING_SCORES=$(psql "$DB_URL" -tAc "select (select count(*) from public.daily_scores where user_id='$USER_ID') + (select count(*) from public.aura_scores where user_id='$USER_ID') + (select count(*) from public.baselines where user_id='$USER_ID');")
 check "DELETE /me cascades scoring rows" "$REMAINING_SCORES" "0"
+
+REMAINING_CONSENT=$(psql "$DB_URL" -tAc "select (select count(*) from public.privacy_settings where user_id='$USER_ID') + (select count(*) from public.consent_records where user_id='$USER_ID');")
+check "DELETE /me cascades consent + privacy rows" "$REMAINING_CONSENT" "0"
 
 rm -f /tmp/me_get.json /tmp/me_patch.json /tmp/conn.json /tmp/ingest1.json /tmp/ingest2.json /tmp/cursor.json /tmp/b3_ingest.json /tmp/b3_scores.json /tmp/b4_invite.json /tmp/b4_invite2.json /tmp/b4_redeem.json /tmp/b4_list.json /tmp/b4_settled.json /tmp/b4_rematch.json /tmp/b5_league.json /tmp/b5_standings.json /tmp/b5_recap.json
 

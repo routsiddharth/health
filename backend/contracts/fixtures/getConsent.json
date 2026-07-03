@@ -1,0 +1,33 @@
+{
+  "path": "/consent",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "privacy_settings": {
+        "user_id": "d8064dfe-ba24-4439-b745-ba54bb35f783",
+        "hidden_categories": [],
+        "share_raw_data": false,
+        "retain_meal_photos": true,
+        "updated_at": "2026-07-02T12:17:41+00:00"
+      },
+      "consent_records": [
+        {
+          "id": "4a1e2b3c-0000-4000-8000-000000000001",
+          "user_id": "d8064dfe-ba24-4439-b745-ba54bb35f783",
+          "source": "apple_health",
+          "category": null,
+          "scope": "read",
+          "granted": true,
+          "granted_at": "2026-07-02T12:00:00+00:00",
+          "revoked_at": null
+        }
+      ]
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}
