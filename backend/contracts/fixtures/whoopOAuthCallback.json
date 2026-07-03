@@ -1,0 +1,11 @@
+{
+  "path": "/connections/whoop/oauth/callback",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "connected": true,
+      "source": "whoop",
+      "ingested": 42
+    }
+  }
+}

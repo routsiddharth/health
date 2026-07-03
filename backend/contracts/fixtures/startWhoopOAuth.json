@@ -1,0 +1,12 @@
+{
+  "path": "/connections/whoop/oauth/start",
+  "method": "GET",
+  "responses": {
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

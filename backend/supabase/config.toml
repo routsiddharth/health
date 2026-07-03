@@ -385,6 +385,16 @@ verify_jwt = false
 # haven't onboarded yet); POST / and /:code/redeem enforce auth in-handler.
 verify_jwt = false
 
+[functions.connections]
+# GET /whoop/oauth/callback is a provider redirect with no Supabase JWT
+# (state carries the user id instead, §10/B7); every other route in this
+# function still does its own getAuthedUserId() check in-handler.
+verify_jwt = false
+
+[functions.webhooks]
+# WHOOP signs webhooks with its own HMAC scheme (§10), not a Supabase JWT.
+verify_jwt = false
+
 [edge_runtime]
 enabled = true
 # Supported request policies: `oneshot`, `per_worker`.

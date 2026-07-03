@@ -45,7 +45,11 @@ Studio (table editor, logs, auth users): http://127.0.0.1:54323
 supabase/
   migrations/     versioned schema, one file per logical change, applied in order
   functions/      Edge Functions, one directory per API domain (see below)
-    _shared/      cors, Supabase client factories, response helpers
+    _shared/      cors, Supabase client factories, response/crypto/state helpers
+    .env.example  template for functions/.env (gitignored) — secrets read via
+                  Deno.env.get() inside functions (WHOOP creds, encryption/state
+                  keys); a DIFFERENT mechanism from supabase/.env below, confirmed
+                  empirically (see git history) — don't conflate the two.
   config.toml     local dev config (ports, auth providers, per-function JWT verification)
   .env.example    template for supabase/.env (gitignored) — secrets used by env(VAR) in config.toml
 contracts/
@@ -98,9 +102,28 @@ never in the identity token's claims — the client must forward
 
 **`oauth_tokens` never gets a GRANT to `anon`/`authenticated`.**
 It's service-role-only by construction (no policies + no grants = default
-deny for those roles), independent of whatever encryption scheme lands when
-WHOOP OAuth is built (B7). Don't add a policy to this table without a strong
-reason.
+deny for those roles). Tokens are also AES-256-GCM encrypted at the
+application layer (`_shared/crypto.ts`) before they ever reach the table —
+belt-and-suspenders, not redundant, since a future bug that granted the
+table wouldn't also decrypt it. Don't add a policy to this table without a
+strong reason.
+
+**A provider's OAuth callback/webhook has no Supabase session — plan for
+that from the start, not as a patch.** `ingest_health_event()` and
+`recompute_scores()` (B1/B3) are `SECURITY INVOKER` and hard-require
+`auth.uid()`, which is fine for client-initiated writes but breaks the
+moment the *backend itself* needs to write data for a user with no live
+session (WHOOP's OAuth callback and its webhook are both server-to-server).
+Rather than bolt on a workaround, B7 extracted the shared bodies into
+`_impl` functions parameterized by an explicit `p_user_id`, with
+`ingest_health_event_as`/`recompute_scores_as` as thin, `service_role`-only
+wrappers (`revoke all ... from public, authenticated` — an explicit
+`p_user_id` param with no ownership check would otherwise let any
+authenticated client write as anyone). The `auth.uid()`-based originals are
+unchanged for every client-initiated write. Same pattern for consent: the
+callback inserts into `consent_records` directly via the admin client
+instead of calling `grant_consent()` (which is `auth.uid()`-scoped) — the
+one deliberate exception to "consent writes go through the RPC."
 
 **`smoke-test.sh` sections share one user and one 14-day scoring window —
 test dates need deliberate isolation.** `recompute_scores()` looks back 13
@@ -171,7 +194,23 @@ Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state:
   the same RLS policies already in force, so this is backend-complete with
   no separate authorization layer to build. No client consumes it yet (iOS
   still uses `PollingRealtimeClient`).
-- B7–B8 planned.
+- **B7 done** — WHOOP OAuth (authorization-code + refresh, `offline` scope
+  required for a refresh token per WHOOP's docs), `WhoopAdapter`
+  (`_shared/adapters/whoop.ts`), webhook (`POST /webhooks/whoop`, HMAC-SHA256
+  per WHOOP's documented scheme), token refresh done lazily on next use
+  rather than a scheduled job. `oauth_tokens` are AES-256-GCM encrypted
+  (`_shared/crypto.ts`, `TOKEN_ENCRYPTION_KEY`). See "OAuth callback/webhook
+  run with no Supabase session" below for the two service-role-only
+  functions this required. **Untested against real WHOOP** — no developer
+  credentials in this environment; `supabase/functions/.env.example`
+  documents the four vars needed (`WHOOP_CLIENT_ID/SECRET/REDIRECT_URI`,
+  plus the encryption/state-signing keys), and the smoke test covers
+  everything reachable without them (state sign/tamper-reject, webhook
+  signature verify, adapter mapping correctness via a throwaway probe
+  function — see git history for how that was run). The callback currently
+  returns JSON instead of redirecting to an app deep link; fine for testing,
+  not for shipping (see the `TODO` in `connections/index.ts`).
+- B8 planned.
 
 `scripts/seed-dev.sh` seeds the iOS dev-login user with a week of events
 across all five categories — run it before demoing the app locally.

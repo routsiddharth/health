@@ -380,6 +380,63 @@ check "4 scoring/social tables added to supabase_realtime" "$REALTIME_TABLE_COUN
 rm -f /tmp/device.json
 
 echo
+echo "== B7: WHOOP OAuth + webhook =="
+# No real WHOOP credentials in local dev — this section covers everything
+# that doesn't require one: the start redirect's shape, state tamper
+# rejection, and webhook signature verification (computed with the same
+# WHOOP_CLIENT_SECRET the function reads, per WHOOP's documented HMAC
+# scheme). It deliberately does NOT drive a real code exchange (that would
+# make a live network call to WHOOP's servers from an offline-friendly test).
+
+# Need a fresh authenticated user again — A was deleted in the B6 section's
+# lead-up... no, A is still alive until the final cleanup section. Reuse it.
+START_HEADERS=$(auth -sD - -o /dev/null "$API_URL/functions/v1/connections/whoop/oauth/start")
+START_STATUS=$(echo "$START_HEADERS" | head -1 | tr -d '\r')
+check "GET /connections/whoop/oauth/start -> 302" "$START_STATUS" "HTTP/1.1 302 Found"
+LOCATION=$(echo "$START_HEADERS" | grep -i '^location:' | tr -d '\r' | cut -d' ' -f2-)
+check "redirects to WHOOP's authorize endpoint" "$(node -e "console.log(new URL('$LOCATION').origin + new URL('$LOCATION').pathname)")" "https://api.prod.whoop.com/oauth/oauth2/auth"
+STATE=$(node -e "console.log(new URL('$LOCATION').searchParams.get('state'))")
+check "start URL carries a state param" "$([ -n "$STATE" ] && [ "$STATE" != "null" ] && echo yes)" "yes"
+
+UNAUTH_START_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "$API_URL/functions/v1/connections/whoop/oauth/start" -H "apikey: $ANON_KEY")
+check "GET /connections/whoop/oauth/start unauthenticated -> 401" "$UNAUTH_START_STATUS" "401"
+
+CALLBACK_MISSING_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "$API_URL/functions/v1/connections/whoop/oauth/callback" -H "apikey: $ANON_KEY")
+check "callback missing code/state -> 400" "$CALLBACK_MISSING_STATUS" "400"
+
+TAMPERED_STATE="${STATE}tampered"
+CALLBACK_TAMPERED_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "$API_URL/functions/v1/connections/whoop/oauth/callback?code=whatever&state=$TAMPERED_STATE" -H "apikey: $ANON_KEY")
+check "callback with tampered state -> 400" "$CALLBACK_TAMPERED_STATUS" "400"
+
+WHOOP_SECRET=$(grep '^WHOOP_CLIENT_SECRET=' supabase/functions/.env | cut -d= -f2-)
+WEBHOOK_TIMESTAMP=$(node -e "console.log(Date.now())")
+WEBHOOK_BODY='{"user_id":999999999,"id":"test-resource-id","type":"workout.updated","trace_id":"smoke-test-trace"}'
+WEBHOOK_SIGNATURE=$(node -e "
+const crypto = require('crypto');
+console.log(crypto.createHmac('sha256', process.argv[1]).update(process.argv[2] + process.argv[3]).digest('base64'));
+" "$WHOOP_SECRET" "$WEBHOOK_TIMESTAMP" "$WEBHOOK_BODY")
+
+WEBHOOK_VALID_STATUS=$(curl -sS -o /tmp/webhook.json -w "%{http_code}" -X POST "$API_URL/functions/v1/webhooks/whoop" \
+  -H "apikey: $ANON_KEY" -H "Content-Type: application/json" \
+  -H "X-WHOOP-Signature: $WEBHOOK_SIGNATURE" -H "X-WHOOP-Signature-Timestamp: $WEBHOOK_TIMESTAMP" \
+  -d "$WEBHOOK_BODY")
+check "webhook with valid signature -> 200" "$WEBHOOK_VALID_STATUS" "200"
+check "webhook for unmapped WHOOP user acks without erroring" \
+  "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/webhook.json')).skipped)")" "no_matching_connection"
+
+WEBHOOK_BAD_SIG_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/webhooks/whoop" \
+  -H "apikey: $ANON_KEY" -H "Content-Type: application/json" \
+  -H "X-WHOOP-Signature: not-the-right-signature" -H "X-WHOOP-Signature-Timestamp: $WEBHOOK_TIMESTAMP" \
+  -d "$WEBHOOK_BODY")
+check "webhook with invalid signature -> 401" "$WEBHOOK_BAD_SIG_STATUS" "401"
+
+WEBHOOK_NO_SIG_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/webhooks/whoop" \
+  -H "apikey: $ANON_KEY" -H "Content-Type: application/json" -d "$WEBHOOK_BODY")
+check "webhook with no signature header -> 401" "$WEBHOOK_NO_SIG_STATUS" "401"
+
+rm -f /tmp/webhook.json
+
+echo
 echo "== cleanup: DELETE /me cascades everything =="
 
 DELETE_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN")

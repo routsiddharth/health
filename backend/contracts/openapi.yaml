@@ -218,6 +218,97 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /connections/whoop/oauth/start:
+    get:
+      operationId: startWhoopOAuth
+      summary: Begin the WHOOP connect flow — redirects to WHOOP's authorize endpoint. Not JSON — the client opens this in a browser/ASWebAuthenticationSession.
+      responses:
+        '302':
+          description: Redirect to WHOOP.
+          headers:
+            Location:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /connections/whoop/oauth/callback:
+    get:
+      operationId: whoopOAuthCallback
+      summary: WHOOP redirects here after consent. No Supabase session on this request — the signed state param (from /oauth/start) carries the user id. Returns JSON today; a production deploy should redirect to an app deep link instead (see backend README).
+      security: []
+      parameters:
+        - name: code
+          in: query
+          schema: { type: string }
+        - name: state
+          in: query
+          schema: { type: string }
+        - name: error
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Connected and synced.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connected, source, ingested]
+                properties:
+                  connected: { type: boolean }
+                  source: { type: string }
+                  ingested: { type: integer }
+              examples:
+                default:
+                  value: { connected: true, source: whoop, ingested: 42 }
+        '400':
+          description: Missing code/state, denied consent, or invalid/expired state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: WHOOP's token exchange failed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /webhooks/whoop:
+    post:
+      operationId: whoopWebhook
+      summary: WHOOP incremental-update notification (§5, §10). Unauthenticated — verified via WHOOP's HMAC-SHA256 signature scheme instead.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, id, type, trace_id]
+              properties:
+                user_id: { type: integer, description: "WHOOP's own numeric user id — resolved to a local user via source_connections.external_user_id." }
+                id: { type: string }
+                type: { type: string, enum: [workout.updated, workout.deleted, sleep.updated, sleep.deleted, recovery.updated, recovery.deleted] }
+                trace_id: { type: string }
+              examples:
+                default:
+                  value: { user_id: 10129, id: "d3709ee7-104e-4f70-a928-2932964b017b", type: workout.updated, trace_id: "abc123" }
+      responses:
+        '200':
+          description: Acknowledged (whether or not a matching connection/sync succeeded — see summary).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: { type: boolean }
+                  skipped: { type: string }
+        '401':
+          description: Signature missing or invalid.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /ingest/events:
     post:
       operationId: ingestEvents
