@@ -7,6 +7,7 @@ import { handleOptions } from '../_shared/cors.ts'
 import { json, errorResponse, unauthorized } from '../_shared/responses.ts'
 import { appleHealthAdapter, type RawAppleHealthSample } from '../_shared/adapters/appleHealth.ts'
 import { manualAdapter, type RawManualEntry } from '../_shared/adapters/manual.ts'
+import { screenTimeAdapter, type RawScreenTimeAggregate } from '../_shared/adapters/screenTime.ts'
 import { AdapterError, type NormalizedEvent } from '../_shared/adapters/types.ts'
 import { drainPushOutbox } from '../_shared/push.ts'
 
@@ -23,6 +24,8 @@ function normalize(raw: RawEvent): NormalizedEvent {
       return appleHealthAdapter(raw as unknown as RawAppleHealthSample)
     case 'manual':
       return manualAdapter(raw as unknown as RawManualEntry)
+    case 'screen_time':
+      return screenTimeAdapter(raw as unknown as RawScreenTimeAggregate)
     default:
       throw new AdapterError(`No adapter for source: ${raw.source}`)
   }

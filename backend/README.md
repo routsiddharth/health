@@ -210,7 +210,25 @@ Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state:
   function — see git history for how that was run). The callback currently
   returns JSON instead of redirecting to an app deep link; fine for testing,
   not for shipping (see the `TODO` in `connections/index.ts`).
-- B8 planned.
+- **B8 done** — `meals` (owner full-CRUD, unlike the definer-write-only
+  scoring tables — this is user-authored content) + a private,
+  per-user-folder `meal-photos` Storage bucket (client uploads directly
+  under its own RLS-scoped folder; the edge function only touches Storage
+  via the admin client to delete-on-write when
+  `privacy_settings.retain_meal_photos` is off — §9 data minimization,
+  verified: the object is actually gone, not just hidden). `MealAnalyzer` is
+  a stubbed interface (`_shared/meal-analyzer.ts`) — `estimate` is always
+  the empty shape; `POST /meals` also writes a `health_events` row
+  (`type=meal`) so diet-category scoring picks up logged meals exactly like
+  any other ingested event, no B3 changes needed. `ScreenTimeAdapter`
+  accepts a daily on-device DeviceActivity aggregate (one total-minutes
+  number, `metadata: {}` — never per-app data, matching §9's "fallback
+  entries never expose app names"); real on-device collection is iOS-side
+  work, out of scope here. **Backend-plan.md B0–B8 all done** — see the
+  per-milestone entries above; B7 is the one exception not fully verified
+  against a real external provider (no WHOOP developer credentials in this
+  environment).
+- **117 checks pass** (`scripts/smoke-test.sh`), spanning every milestone.
 
 `scripts/seed-dev.sh` seeds the iOS dev-login user with a week of events
 across all five categories — run it before demoing the app locally.

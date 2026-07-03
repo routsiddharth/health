@@ -437,6 +437,67 @@ check "webhook with no signature header -> 401" "$WEBHOOK_NO_SIG_STATUS" "401"
 rm -f /tmp/webhook.json
 
 echo
+echo "== B8: meal stub + screen time ingestion =="
+
+echo -n "fake-jpeg-bytes" > /tmp/meal_photo.jpg
+curl -sS -o /dev/null -X POST "$API_URL/storage/v1/object/meal-photos/$USER_ID/meal1.jpg" \
+  -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: image/jpeg" --data-binary @/tmp/meal_photo.jpg
+
+MEAL_STATUS=$(auth -o /tmp/meal1.json -w "%{http_code}" -X POST "$API_URL/functions/v1/meals" \
+  -d "{\"photo_path\":\"$USER_ID/meal1.jpg\",\"text\":\"grilled chicken and rice\"}")
+check "POST /meals with photo -> 201" "$MEAL_STATUS" "201"
+check "retains photo_path (retain_meal_photos defaults true)" \
+  "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/meal1.json')).photo_path)")" "$USER_ID/meal1.jpg"
+check "analysis_status is 'stubbed'" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/meal1.json')).analysis_status)")" "stubbed"
+check "estimate is the empty stub shape" \
+  "$(node -e "const e=JSON.parse(require('fs').readFileSync('/tmp/meal1.json')).estimate;console.log(e.calories===null&&Array.isArray(e.labels)&&e.labels.length===0)")" "true"
+MEAL1_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/meal1.json')).id)")
+
+MEAL_EVENT_COUNT=$(psql "$DB_URL" -tAc "select count(*) from public.health_events where user_id='$USER_ID' and type='meal' and source_external_id='meal-$MEAL1_ID';")
+check "meal feeds a health_events row" "$MEAL_EVENT_COUNT" "1"
+MEAL_LOCAL_DATE=$(psql "$DB_URL" -tAc "select local_date from public.health_events where source_external_id='meal-$MEAL1_ID';")
+DIET_SCORE_COUNT=$(psql "$DB_URL" -tAc "select count(*) from public.daily_scores where user_id='$USER_ID' and local_date='$MEAL_LOCAL_DATE' and category='diet';")
+check "meal recomputes the diet category score" "$DIET_SCORE_COUNT" "1"
+
+EMPTY_MEAL_STATUS=$(auth -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/meals" -d '{}')
+check "POST /meals with neither photo nor text -> 400" "$EMPTY_MEAL_STATUS" "400"
+
+FOREIGN_PATH_STATUS=$(auth -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/meals" -d '{"text":"x","photo_path":"someone-else/x.jpg"}')
+check "photo_path outside caller's folder -> 400" "$FOREIGN_PATH_STATUS" "400"
+
+# Opt out of photo retention, then log a second meal with a photo — the
+# response must not carry a photo_path, and the storage object must
+# actually be gone (§9 data minimization), not just hidden.
+auth -o /dev/null -X PATCH "$API_URL/functions/v1/consent/settings" -d '{"retain_meal_photos":false}'
+curl -sS -o /dev/null -X POST "$API_URL/storage/v1/object/meal-photos/$USER_ID/meal2.jpg" \
+  -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: image/jpeg" --data-binary @/tmp/meal_photo.jpg
+
+MEAL2_STATUS=$(auth -o /tmp/meal2.json -w "%{http_code}" -X POST "$API_URL/functions/v1/meals" \
+  -d "{\"photo_path\":\"$USER_ID/meal2.jpg\",\"text\":\"oatmeal\"}")
+check "POST /meals (retain=false) -> 201" "$MEAL2_STATUS" "201"
+check "photo_path stripped from the response" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/meal2.json')).photo_path)")" "null"
+PHOTO_STILL_EXISTS_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "$API_URL/storage/v1/object/meal-photos/$USER_ID/meal2.jpg" \
+  -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN")
+check "photo actually deleted from storage (not just hidden)" "$PHOTO_STILL_EXISTS_STATUS" "400"
+auth -o /dev/null -X PATCH "$API_URL/functions/v1/consent/settings" -d '{"retain_meal_photos":true}'
+
+MEALS_LIST_COUNT=$(auth -s "$API_URL/functions/v1/meals" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).length))")
+check "GET /meals lists both logged meals" "$MEALS_LIST_COUNT" "2"
+
+# ScreenTimeAdapter: a device-reported daily aggregate, no per-app data.
+SCREEN_BODY='{"events":[{"source":"screen_time","start_at":"2025-12-01T05:00:00Z","end_at":"2025-12-02T05:00:00Z","total_minutes":187,"timezone":"America/New_York"}]}'
+SCREEN_INGEST_STATUS=$(auth -o /tmp/screen_ingest.json -w "%{http_code}" -X POST "$API_URL/functions/v1/ingest/events" -d "$SCREEN_BODY")
+check "screen_time aggregate ingest -> 200, ok" "$SCREEN_INGEST_STATUS/$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/screen_ingest.json')).succeeded)")" "200/1"
+SCREEN_ROW=$(psql "$DB_URL" -tAc "select value || '|' || metadata::text from public.health_events where user_id='$USER_ID' and source='screen_time' and local_date='2025-12-01';")
+check "screen_time value + empty metadata (no app names)" "$SCREEN_ROW" "187|{}"
+
+NEGATIVE_SCREEN_BODY='{"events":[{"source":"screen_time","start_at":"2025-12-03T05:00:00Z","total_minutes":-5,"timezone":"America/New_York"}]}'
+NEGATIVE_SCREEN_STATUS=$(auth -o /tmp/screen_neg.json -X POST "$API_URL/functions/v1/ingest/events" -d "$NEGATIVE_SCREEN_BODY")
+check "negative total_minutes rejected by the adapter" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/screen_neg.json')).failed)")" "1"
+
+rm -f /tmp/meal_photo.jpg /tmp/meal1.json /tmp/meal2.json /tmp/screen_ingest.json /tmp/screen_neg.json
+
+echo
 echo "== cleanup: DELETE /me cascades everything =="
 
 DELETE_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN")
@@ -459,6 +520,9 @@ check "DELETE /me cascades consent + privacy rows" "$REMAINING_CONSENT" "0"
 
 REMAINING_PUSH=$(psql "$DB_URL" -tAc "select (select count(*) from public.device_tokens where user_id='$USER_ID') + (select count(*) from public.push_outbox where user_id='$USER_ID');")
 check "DELETE /me cascades device_tokens + push_outbox rows" "$REMAINING_PUSH" "0"
+
+REMAINING_MEALS=$(psql "$DB_URL" -tAc "select count(*) from public.meals where user_id='$USER_ID';")
+check "DELETE /me cascades meals rows" "$REMAINING_MEALS" "0"
 
 rm -f /tmp/me_get.json /tmp/me_patch.json /tmp/conn.json /tmp/ingest1.json /tmp/ingest2.json /tmp/cursor.json /tmp/b3_ingest.json /tmp/b3_scores.json /tmp/b4_invite.json /tmp/b4_invite2.json /tmp/b4_redeem.json /tmp/b4_list.json /tmp/b4_settled.json /tmp/b4_rematch.json /tmp/b5_league.json /tmp/b5_standings.json /tmp/b5_recap.json
 

@@ -1333,6 +1333,72 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /meals:
+    post:
+      operationId: createMeal
+      summary: Log a meal (§5, §11). Analysis is a stub — estimate is always the empty shape today; a real MealAnalyzer implementation is future work, not a contract change. Also writes a health_events row (type=meal) so diet-category scoring picks it up.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: At least one of photo_path or text is required.
+              properties:
+                photo_path:
+                  type: string
+                  description: Storage object path under meal-photos, must be under the caller's own {user_id}/ folder (client uploads directly to Storage first). Stripped to null in the response if privacy_settings.retain_meal_photos is false.
+                text: { type: string }
+                logged_at: { type: string, format: date-time, description: Defaults to now. }
+              examples:
+                default:
+                  value: { photo_path: d8064dfe-ba24-4439-b745-ba54bb35f783/meal1.jpg, text: grilled chicken and rice }
+      responses:
+        '201':
+          description: Logged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meal' }
+              examples:
+                default:
+                  value:
+                    id: 5c1e2b3c-0000-4000-8000-000000000001
+                    user_id: d8064dfe-ba24-4439-b745-ba54bb35f783
+                    photo_path: d8064dfe-ba24-4439-b745-ba54bb35f783/meal1.jpg
+                    logged_at: '2026-07-03T12:00:00+00:00'
+                    estimate: { calories: null, protein_g: null, carbs_g: null, fat_g: null, confidence: null, labels: [] }
+                    analysis_status: stubbed
+                    is_manual: true
+                    created_at: '2026-07-03T12:00:00+00:00'
+                    updated_at: '2026-07-03T12:00:00+00:00'
+        '400':
+          description: Neither photo_path nor text given, or photo_path outside the caller's own folder.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    get:
+      operationId: listMeals
+      summary: The caller's logged meals.
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Meal' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /devices:
     post:
       operationId: registerDevice
@@ -1563,6 +1629,33 @@ components:
         user_id: { type: string, format: uuid }
         token: { type: string }
         platform: { type: string, enum: [apns] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    MealEstimate:
+      type: object
+      required: [calories, protein_g, carbs_g, fat_g, confidence, labels]
+      properties:
+        calories: { type: [number, 'null'] }
+        protein_g: { type: [number, 'null'] }
+        carbs_g: { type: [number, 'null'] }
+        fat_g: { type: [number, 'null'] }
+        confidence: { type: [number, 'null'] }
+        labels:
+          type: array
+          items: { type: string }
+
+    Meal:
+      type: object
+      required: [id, user_id, logged_at, estimate, analysis_status, is_manual, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        photo_path: { type: [string, 'null'] }
+        logged_at: { type: string, format: date-time }
+        estimate: { $ref: '#/components/schemas/MealEstimate' }
+        analysis_status: { type: string, enum: [pending, stubbed, done] }
+        is_manual: { type: boolean }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
