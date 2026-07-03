@@ -1,0 +1,25 @@
+{
+  "path": "/seasons/{id}/recap",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "season_id": "bbf2aa01-0000-4000-8000-000000000002",
+      "league_name": "Recovery Club",
+      "week_number": 27,
+      "starts_at": "2026-06-29T00:00:00+00:00",
+      "ends_at": "2026-07-06T00:00:00+00:00",
+      "me": {
+        "aura_total": 5942,
+        "rank": 1,
+        "streak_days": 12,
+        "avg_sleep_seconds": 27660
+      }
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

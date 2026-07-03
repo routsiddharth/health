@@ -1,0 +1,76 @@
+import Foundation
+
+// B5 contract — leagues, standings, recap, profile stats, trophies.
+
+/// `GET /leagues` item.
+struct LeagueDTO: Decodable, Sendable {
+    var id: UUID
+    var name: String
+    var type: String
+    var memberCount: Int?
+}
+
+/// `GET /leagues/{id}/standings` response.
+struct StandingsResponseDTO: Decodable, Sendable {
+    var league: StandingsLeagueDTO
+    var season: StandingsSeasonDTO
+    var thisWeek: [StandingRowDTO]
+    var allTime: [StandingRowDTO]
+}
+
+struct StandingsLeagueDTO: Decodable, Sendable {
+    var id: UUID
+    var name: String
+}
+
+struct StandingsSeasonDTO: Decodable, Sendable {
+    var id: UUID
+    var startsAt: String
+    var endsAt: String
+    var weekNumber: Int
+}
+
+struct StandingRowDTO: Decodable, Sendable {
+    var rank: Int
+    var user: UserPublicDTO
+    var points: Int
+    var wins: Int?
+    var losses: Int?
+    var streak: Int?
+    var isMe: Bool
+}
+
+/// `GET /seasons/{id}/recap` response.
+struct RecapDTO: Decodable, Sendable {
+    var seasonId: UUID
+    var leagueName: String?
+    var weekNumber: Int
+    var me: RecapMeDTO
+}
+
+struct RecapMeDTO: Decodable, Sendable {
+    var auraTotal: Int
+    var rank: Int?
+    var streakDays: Int
+    var avgSleepSeconds: Int?
+}
+
+/// `GET /me/stats` response.
+struct MeStatsDTO: Decodable, Sendable {
+    var streak: Int
+    var duelsWon: Int
+    var trophiesCount: Int
+    var trophyCatalogSize: Int
+    var sourcesActive: Int
+}
+
+/// `GET /me/trophies` response.
+struct TrophiesResponseDTO: Decodable, Sendable {
+    var catalog: [String]
+    var earned: [EarnedTrophyDTO]
+}
+
+struct EarnedTrophyDTO: Decodable, Sendable {
+    var kind: String
+    var awardedAt: String
+}

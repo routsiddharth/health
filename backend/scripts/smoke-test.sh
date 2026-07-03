@@ -245,6 +245,49 @@ check "winner frozen to points leader" "$(node -e "console.log(JSON.parse(requir
 REMATCH_STATUS=$(auth -o /tmp/b4_rematch.json -w "%{http_code}" -X POST "$API_URL/functions/v1/challenges/$CHALLENGE_ID/rematch")
 check "rematch -> 201 new active challenge" "$REMATCH_STATUS/$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_rematch.json')).status)")" "201/active"
 
+echo
+echo "== B5: leagues + standings + trophies + recap =="
+
+LEAGUE_STATUS=$(auth -o /tmp/b5_league.json -w "%{http_code}" -X POST "$API_URL/functions/v1/leagues" -d '{"name":"Smoke League"}')
+check "POST /leagues -> 201 with opening season" "$LEAGUE_STATUS/$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b5_league.json')).season.status)")" "201/active"
+LEAGUE_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b5_league.json')).id)")
+SEASON_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b5_league.json')).season.id)")
+
+JOIN_STATUS=$(authb -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/leagues/$LEAGUE_ID/join")
+check "POST /leagues/:id/join -> 201" "$JOIN_STATUS" "201"
+JOIN_AGAIN=$(authb -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/leagues/$LEAGUE_ID/join")
+check "joining twice -> 409" "$JOIN_AGAIN" "409"
+
+# Non-member visibility: C (still alive here) must get 404s.
+C_STANDINGS=$(curl -sS -o /dev/null -w "%{http_code}" "$API_URL/functions/v1/leagues/$LEAGUE_ID/standings" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $C_TOKEN")
+check "non-member standings -> 404 (RLS)" "$C_STANDINGS" "404"
+
+auth -s "$API_URL/functions/v1/leagues/$LEAGUE_ID/standings" > /tmp/b5_standings.json
+standings_field() { node -e "
+  const s = JSON.parse(require('fs').readFileSync('/tmp/b5_standings.json'));
+  console.log($1);
+"; }
+check "standings list both members" "$(standings_field "s.this_week.length")" "2"
+check "ranks are 1,2" "$(standings_field "s.this_week.map(r=>r.rank).join(',')")" "1,2"
+check "exactly one row is_me" "$(standings_field "s.this_week.filter(r=>r.is_me).length")" "1"
+check "B has weekly points (today's steps in window)" "$(standings_field "s.this_week.find(r=>r.user.display_name==='Jordan Reyes').points > 0")" "true"
+check "all_time present for both" "$(standings_field "s.all_time.length")" "2"
+
+RECAP_STATUS=$(auth -o /tmp/b5_recap.json -w "%{http_code}" "$API_URL/functions/v1/seasons/$SEASON_ID/recap")
+check "GET /seasons/:id/recap -> 200 with rank" "$RECAP_STATUS/$(node -e "const r=JSON.parse(require('fs').readFileSync('/tmp/b5_recap.json'));console.log(r.me.rank !== null)")" "200/true"
+
+# Trophies: the B4 settlement produced a winner — they must hold duel_winner.
+WINNER_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_settled.json')).winner_id ?? '')")
+if [ -n "$WINNER_ID" ]; then
+  WINNER_TOKEN=$([ "$WINNER_ID" = "$USER_ID" ] && echo "$ACCESS_TOKEN" || echo "$B_TOKEN")
+  HAS_TROPHY=$(curl -sS "$API_URL/functions/v1/me/trophies" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $WINNER_TOKEN" \
+    | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).earned.some(t=>t.kind==='duel_winner')))")
+  check "settlement winner holds duel_winner trophy" "$HAS_TROPHY" "true"
+fi
+
+STATS_KEYS=$(auth -s "$API_URL/functions/v1/me/stats" | node -e "process.stdin.on('data',d=>console.log(Object.keys(JSON.parse(d)).sort().join(',')))")
+check "GET /me/stats shape" "$STATS_KEYS" "duels_won,sources_active,streak,trophies_count,trophy_catalog_size"
+
 # Clean up B and C accounts (A is deleted in the final section).
 curl -sS -o /dev/null -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $B_TOKEN"
 curl -sS -o /dev/null -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $C_TOKEN"
@@ -269,7 +312,7 @@ check "DELETE /me cascades sync_cursors rows" "$REMAINING_CURSORS" "0"
 REMAINING_SCORES=$(psql "$DB_URL" -tAc "select (select count(*) from public.daily_scores where user_id='$USER_ID') + (select count(*) from public.aura_scores where user_id='$USER_ID') + (select count(*) from public.baselines where user_id='$USER_ID');")
 check "DELETE /me cascades scoring rows" "$REMAINING_SCORES" "0"
 
-rm -f /tmp/me_get.json /tmp/me_patch.json /tmp/conn.json /tmp/ingest1.json /tmp/ingest2.json /tmp/cursor.json /tmp/b3_ingest.json /tmp/b3_scores.json /tmp/b4_invite.json /tmp/b4_invite2.json /tmp/b4_redeem.json /tmp/b4_list.json /tmp/b4_settled.json /tmp/b4_rematch.json
+rm -f /tmp/me_get.json /tmp/me_patch.json /tmp/conn.json /tmp/ingest1.json /tmp/ingest2.json /tmp/cursor.json /tmp/b3_ingest.json /tmp/b3_scores.json /tmp/b4_invite.json /tmp/b4_invite2.json /tmp/b4_redeem.json /tmp/b4_list.json /tmp/b4_settled.json /tmp/b4_rematch.json /tmp/b5_league.json /tmp/b5_standings.json /tmp/b5_recap.json
 
 echo
 echo "$pass passed, $fail failed"

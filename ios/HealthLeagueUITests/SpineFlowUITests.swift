@@ -17,7 +17,9 @@ final class SpineFlowUITests: XCTestCase {
     func testWelcomeToTodayAgainstLocalStack() throws {
         let app = XCUIApplication()
         // Unique per-run dev user: keeps the flow deterministic (fresh
-        // signup) without needing backend cleanup between runs.
+        // signup) without needing backend cleanup between runs. (For live
+        // visual checks as a specific user, launch the app with
+        // `-auto-signin -dev-email <email>` instead — see AppStore.)
         let stamp = Int(Date.now.timeIntervalSince1970)
         app.launchArguments = [
             "-reset-state",

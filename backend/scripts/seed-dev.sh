@@ -204,5 +204,50 @@ SQL
     left join lateral (select sum(points) pts from public.matchup_scores where challenge_id = c.id and user_id = c.a_user_id) ta on true
     left join lateral (select sum(points) pts from public.matchup_scores where challenge_id = c.id and user_id = c.b_user_id) tb on true
     where c.status = 'active' limit 1;"
+
+  # League world (B5): "Recovery Club" with a third member, active
+  # Monday-anchored season. Standings recompute on read, so nothing else
+  # to precompute here.
+  echo "seeding league…"
+  MIKA_EMAIL="mika@healthleague.local"
+  curl -sS -o /dev/null -X POST "$API_URL/auth/v1/admin/users" \
+    -H "Authorization: Bearer $SERVICE_ROLE_KEY" -H "apikey: $SERVICE_ROLE_KEY" -H "Content-Type: application/json" \
+    -d "{\"email\":\"$MIKA_EMAIL\",\"password\":\"$PASSWORD\",\"email_confirm\":true,\"user_metadata\":{\"given_name\":\"Mika\",\"family_name\":\"Tanaka\"}}" || true
+  SEED_NO_RIVAL=1 "$0" "$MIKA_EMAIL" "$PASSWORD" 4 > /dev/null
+
+  psql "$DB_URL" -q <<SQL
+    with dev as (select u.id from public.users u join auth.users au on au.id = u.id where au.email = '$EMAIL'),
+    league as (
+      insert into public.leagues (name, owner_id, type)
+      select 'Recovery Club', dev.id, 'round_robin' from dev
+      where not exists (select 1 from public.leagues where name = 'Recovery Club')
+      returning id
+    ),
+    the_league as (
+      select id from league
+      union all
+      select id from public.leagues where name = 'Recovery Club'
+      limit 1
+    ),
+    members as (
+      insert into public.league_members (league_id, user_id, role)
+      select the_league.id, u.id,
+             case when au.email = '$EMAIL' then 'owner' else 'member' end
+      from the_league, public.users u
+      join auth.users au on au.id = u.id
+      where au.email in ('$EMAIL', 'rival@healthleague.local', '$MIKA_EMAIL')
+      on conflict (league_id, user_id) do nothing
+    )
+    insert into public.seasons (league_id, starts_at, ends_at, status)
+    select the_league.id,
+           date_trunc('week', now()),
+           date_trunc('week', now()) + interval '7 days',
+           'active'
+    from the_league
+    where not exists (
+      select 1 from public.seasons s, the_league where s.league_id = the_league.id and s.status = 'active'
+    );
+SQL
+  echo "league: Recovery Club (dev, Jordan, Mika)"
 fi
 echo "done — sign in as $EMAIL in the app."

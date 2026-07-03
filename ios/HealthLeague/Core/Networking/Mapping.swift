@@ -361,6 +361,109 @@ enum Mapping {
         return detail
     }
 
+    // MARK: Circle / profile / trophies / recap (B5)
+
+    static func circleStandings(_ standings: StandingsResponseDTO) -> CircleStandings {
+        CircleStandings(
+            clubLine: "\(standings.league.name) · week \(standings.season.weekNumber)",
+            thisWeek: standings.thisWeek.map(member(from:)),
+            allTime: standings.allTime.map(member(from:))
+        )
+    }
+
+    private static func member(from row: StandingRowDTO) -> CircleMember {
+        let name = row.isMe ? "You" : firstName(of: row.user)
+        var subtitle = [
+            (row.wins ?? 0) > 0 ? "\(row.wins!) duel\(row.wins! == 1 ? "" : "s") won" : nil,
+            (row.streak ?? 0) > 1 ? "\(row.streak!)-day streak" : nil,
+        ].compactMap(\.self).joined(separator: " · ")
+        if subtitle.isEmpty { subtitle = row.isMe ? "Keep logging" : "In the running" }
+        return CircleMember(
+            rank: row.rank,
+            initial: String((row.user.displayName ?? row.user.handle ?? "?").prefix(1)).uppercased(),
+            name: name,
+            subtitle: subtitle,
+            score: row.points.formatted(),
+            isMe: row.isMe,
+            palette: row.isMe ? .terra : palette(for: row.user.id)
+        )
+    }
+
+    static func profile(
+        user: UserDTO,
+        stats: MeStatsDTO,
+        league: LeagueDTO?,
+        myRank: Int?
+    ) -> UserProfile {
+        let name = user.displayName ?? user.handle
+        var clubLine = "No circle yet"
+        if let league {
+            clubLine = league.name
+            if let myRank { clubLine += " · Rank #\(myRank)" }
+        }
+        return UserProfile(
+            name: name,
+            initial: String(name.prefix(1)).uppercased(),
+            clubLine: clubLine,
+            streak: stats.streak,
+            duelsWon: stats.duelsWon,
+            trophies: stats.trophiesCount,
+            trophyProgress: "\(stats.trophiesCount) of \(stats.trophyCatalogSize)",
+            sourcesActive: "\(stats.sourcesActive) active"
+        )
+    }
+
+    /// Display metadata for the server's trophy kinds.
+    static let trophyDisplay: [String: (emoji: String, name: String)] = [
+        "duel_winner": ("🏆", "Duel Winner"),
+        "sleep_king": ("🌙", "Sleep King"),
+        "clean_week": ("🥗", "Clean Week"),
+        "week_streak": ("🔥", "Week Streak"),
+        "comeback": ("⚡", "Comeback"),
+    ]
+
+    static func trophyCase(
+        _ response: TrophiesResponseDTO,
+        streak: Int,
+        now: Date = .now
+    ) -> TrophyCase {
+        let earnedByKind = Dictionary(uniqueKeysWithValues: response.earned.map { ($0.kind, $0) })
+        let trophies = response.catalog.map { kind -> Trophy in
+            let display = trophyDisplay[kind] ?? ("🎖️", kind.replacingOccurrences(of: "_", with: " ").capitalized)
+            if let earned = earnedByKind[kind] {
+                let isNew = ISODate.parse(earned.awardedAt)
+                    .map { now.timeIntervalSince($0) < 48 * 3600 } ?? false
+                return Trophy(emoji: display.0, name: display.1, isNew: isNew)
+            }
+            return Trophy(emoji: display.0, name: display.1, isLocked: true)
+        }
+        return TrophyCase(
+            streakLine: streak > 1 ? "\(streak)-day streak · keep it rolling" : "Log today to start a streak",
+            unlockedLine: "\(response.earned.count) of \(response.catalog.count) unlocked",
+            trophies: trophies
+        )
+    }
+
+    static func weeklyRecap(_ recap: RecapDTO) -> WeeklyRecap {
+        let headline: String
+        switch recap.me.rank {
+        case 1: headline = "You out-rested\nthe whole circle."
+        case 2, 3: headline = "On the podium.\nKeep the streak alive."
+        default: headline = "A week in the books.\nMomentum builds."
+        }
+        let sleepLabel = recap.me.avgSleepSeconds.map { durationLabel(seconds: Double($0)) } ?? "—"
+        return WeeklyRecap(
+            kicker: "Week \(recap.weekNumber) · privacy-safe",
+            headline: headline,
+            stats: [
+                .init(value: recap.me.auraTotal.formatted(), label: "Weekly aura"),
+                .init(value: recap.me.rank.map { "#\($0)" } ?? "—", label: "Circle rank"),
+                .init(value: sleepLabel, label: "Avg sleep"),
+                .init(value: "\(recap.me.streakDays)", label: "Day streak"),
+            ]
+        )
+    }
+
     // MARK: Helpers
 
     static func typeIdentifier(of event: HealthEventDTO) -> String? {

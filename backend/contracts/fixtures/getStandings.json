@@ -1,0 +1,81 @@
+{
+  "path": "/leagues/{id}/standings",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "league": {
+        "id": "9a2b3c40-0000-4000-8000-000000000001",
+        "name": "Recovery Club",
+        "type": "round_robin"
+      },
+      "season": {
+        "id": "bbf2aa01-0000-4000-8000-000000000002",
+        "starts_at": "2026-06-29T00:00:00+00:00",
+        "ends_at": "2026-07-06T00:00:00+00:00",
+        "week_number": 27
+      },
+      "this_week": [
+        {
+          "rank": 1,
+          "user": {
+            "id": "d8064dfe-ba24-4439-b745-ba54bb35f783",
+            "display_name": "Sidd Rout",
+            "handle": "sidd",
+            "avatar_url": null
+          },
+          "points": 5942,
+          "wins": 2,
+          "losses": 0,
+          "streak": 12,
+          "is_me": true
+        },
+        {
+          "rank": 2,
+          "user": {
+            "id": "1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b",
+            "display_name": "Jordan Reyes",
+            "handle": "jordan",
+            "avatar_url": null
+          },
+          "points": 5610,
+          "wins": 1,
+          "losses": 1,
+          "streak": 4,
+          "is_me": false
+        }
+      ],
+      "all_time": [
+        {
+          "rank": 1,
+          "user": {
+            "id": "1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b",
+            "display_name": "Jordan Reyes",
+            "handle": "jordan",
+            "avatar_url": null
+          },
+          "points": 84210,
+          "wins": 21,
+          "is_me": false
+        },
+        {
+          "rank": 2,
+          "user": {
+            "id": "d8064dfe-ba24-4439-b745-ba54bb35f783",
+            "display_name": "Sidd Rout",
+            "handle": "sidd",
+            "avatar_url": null
+          },
+          "points": 82940,
+          "wins": 23,
+          "is_me": true
+        }
+      ]
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

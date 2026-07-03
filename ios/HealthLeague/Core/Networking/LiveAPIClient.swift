@@ -2,11 +2,12 @@ import Foundation
 
 /// The live `APIClient`. Composes real backend data where endpoints exist and
 /// delegates everything else to the mock — this file is the single place that
-/// says what's live vs mock at each backend milestone.
+/// says what's live vs mock.
 ///
-/// Live today (B0+B1): greeting (/me), sources line (/connections), timeline
-/// (/timeline). Mock until their backends land: aura/metrics (B3 scores),
-/// duel/invite (B4), circle/trophies/recap (B5), chat (kept mock by design).
+/// Live (B0–B5): Today (profile/connections/timeline/scores/duel line),
+/// sleep detail, duel, circle standings, profile, trophies, recap, invite
+/// codes. Still mock BY DESIGN: chat (no messaging backend planned in §5)
+/// and invite contact suggestions (no device-contacts access).
 struct LiveAPIClient: APIClient {
     let backend: SupabaseBackend
     /// Contract-shaped seed data for the not-yet-live slices. Zero latency —
@@ -82,19 +83,44 @@ struct LiveAPIClient: APIClient {
     }
 
     func circleStandings() async throws -> CircleStandings {
-        try await fallback.circleStandings() // live in Stage 4 (B5 leagues)
+        guard let league = try await backend.listLeagues().first else {
+            return CircleStandings(clubLine: "No circle yet", thisWeek: [], allTime: [])
+        }
+        return Mapping.circleStandings(try await backend.getStandings(leagueID: league.id))
     }
 
     func profile() async throws -> UserProfile {
-        try await fallback.profile() // live in Stage 4 (/me/stats)
+        async let user = backend.getMe()
+        async let stats = backend.getMeStats()
+        async let leagues = backend.listLeagues()
+
+        let league = try await leagues.first
+        var myRank: Int?
+        if let league {
+            let standings = try? await backend.getStandings(leagueID: league.id)
+            myRank = standings?.thisWeek.first { $0.isMe }?.rank
+        }
+        return try await Mapping.profile(user: user, stats: stats, league: league, myRank: myRank)
     }
 
     func trophyCase() async throws -> TrophyCase {
-        try await fallback.trophyCase() // live in Stage 4 (B5 trophies)
+        async let trophies = backend.getMeTrophies()
+        async let stats = backend.getMeStats()
+        return try await Mapping.trophyCase(trophies, streak: stats.streak)
     }
 
     func weeklyRecap() async throws -> WeeklyRecap {
-        try await fallback.weeklyRecap() // live in Stage 4 (B5 recap)
+        guard let league = try await backend.listLeagues().first else {
+            // No circle: recap is a league feature — reuse the empty shape.
+            return WeeklyRecap(
+                kicker: "No circle yet",
+                headline: "Join a circle to get\nweekly recaps.",
+                stats: []
+            )
+        }
+        let standings = try await backend.getStandings(leagueID: league.id)
+        let recap = try await backend.getRecap(seasonID: standings.season.id)
+        return Mapping.weeklyRecap(recap)
     }
 
     func inviteInfo() async throws -> InviteInfo {

@@ -833,6 +833,281 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /leagues:
+    post:
+      operationId: createLeague
+      summary: Create a league — creator becomes owner+member; an active Monday-anchored weekly season starts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        '201':
+          description: Created (includes the opening season).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    get:
+      operationId: listLeagues
+      summary: Leagues the caller belongs to (with member counts).
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/League' }
+              examples:
+                default:
+                  value:
+                    - id: 9a2b3c40-0000-4000-8000-000000000001
+                      name: Recovery Club
+                      type: round_robin
+                      member_count: 3
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /leagues/{id}:
+    get:
+      operationId: getLeague
+      summary: League detail — members (public projections) + active season.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK.
+        '404':
+          description: Not found or not a member.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /leagues/{id}/join:
+    post:
+      operationId: joinLeague
+      summary: Join a league.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Joined.
+        '409':
+          description: Already a member.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /leagues/{id}/standings:
+    get:
+      operationId: getStandings
+      summary: Precomputed league table — sweeps settlement + recomputes the active season first.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [league, season, this_week, all_time]
+                properties:
+                  league:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      name: { type: string }
+                      type: { type: string }
+                  season:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      starts_at: { type: string, format: date-time }
+                      ends_at: { type: string, format: date-time }
+                      week_number: { type: integer }
+                  this_week:
+                    type: array
+                    items: { $ref: '#/components/schemas/StandingRow' }
+                  all_time:
+                    type: array
+                    items: { $ref: '#/components/schemas/StandingRow' }
+              examples:
+                default:
+                  value:
+                    league: { id: 9a2b3c40-0000-4000-8000-000000000001, name: Recovery Club, type: round_robin }
+                    season: { id: bbf2aa01-0000-4000-8000-000000000002, starts_at: '2026-06-29T00:00:00+00:00', ends_at: '2026-07-06T00:00:00+00:00', week_number: 27 }
+                    this_week:
+                      - rank: 1
+                        user: { id: d8064dfe-ba24-4439-b745-ba54bb35f783, display_name: Sidd Rout, handle: sidd, avatar_url: null }
+                        points: 5942
+                        wins: 2
+                        losses: 0
+                        streak: 12
+                        is_me: true
+                      - rank: 2
+                        user: { id: 1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b, display_name: Jordan Reyes, handle: jordan, avatar_url: null }
+                        points: 5610
+                        wins: 1
+                        losses: 1
+                        streak: 4
+                        is_me: false
+                    all_time:
+                      - rank: 1
+                        user: { id: 1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b, display_name: Jordan Reyes, handle: jordan, avatar_url: null }
+                        points: 84210
+                        wins: 21
+                        is_me: false
+                      - rank: 2
+                        user: { id: d8064dfe-ba24-4439-b745-ba54bb35f783, display_name: Sidd Rout, handle: sidd, avatar_url: null }
+                        points: 82940
+                        wins: 23
+                        is_me: true
+        '404':
+          description: Not found, not a member, or no active season.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /seasons/{id}/recap:
+    get:
+      operationId: getSeasonRecap
+      summary: Raw stats for the caller's weekly recap card (client formats copy; redaction by construction).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [season_id, week_number, me]
+                properties:
+                  season_id: { type: string, format: uuid }
+                  league_name: { type: [string, 'null'] }
+                  week_number: { type: integer }
+                  starts_at: { type: string, format: date-time }
+                  ends_at: { type: string, format: date-time }
+                  me:
+                    type: object
+                    required: [aura_total, rank, streak_days, avg_sleep_seconds]
+                    properties:
+                      aura_total: { type: integer }
+                      rank: { type: [integer, 'null'] }
+                      streak_days: { type: integer }
+                      avg_sleep_seconds: { type: [integer, 'null'] }
+              examples:
+                default:
+                  value:
+                    season_id: bbf2aa01-0000-4000-8000-000000000002
+                    league_name: Recovery Club
+                    week_number: 27
+                    starts_at: '2026-06-29T00:00:00+00:00'
+                    ends_at: '2026-07-06T00:00:00+00:00'
+                    me:
+                      aura_total: 5942
+                      rank: 1
+                      streak_days: 12
+                      avg_sleep_seconds: 27660
+        '404':
+          description: Not found or not a member.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /me/stats:
+    get:
+      operationId: getMeStats
+      summary: Profile-header numbers (streak, duels won, trophies, sources).
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [streak, duels_won, trophies_count, trophy_catalog_size, sources_active]
+                properties:
+                  streak: { type: integer, description: Consecutive scored days ending today/yesterday. }
+                  duels_won: { type: integer }
+                  trophies_count: { type: integer }
+                  trophy_catalog_size: { type: integer }
+                  sources_active: { type: integer }
+              examples:
+                default:
+                  value:
+                    streak: 12
+                    duels_won: 23
+                    trophies_count: 2
+                    trophy_catalog_size: 5
+                    sources_active: 3
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /me/trophies:
+    get:
+      operationId: getMeTrophies
+      summary: Lazily awards, then lists earned trophies + the full catalog (unearned render locked).
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [catalog, earned]
+                properties:
+                  catalog:
+                    type: array
+                    items: { type: string }
+                  earned:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, awarded_at]
+                      properties:
+                        kind: { type: string }
+                        awarded_at: { type: string, format: date-time }
+                        metadata: { type: object }
+              examples:
+                default:
+                  value:
+                    catalog: [duel_winner, sleep_king, clean_week, week_streak, comeback]
+                    earned:
+                      - kind: week_streak
+                        awarded_at: '2026-07-03T10:37:32+00:00'
+                        metadata: {}
+                      - kind: clean_week
+                        awarded_at: '2026-07-03T10:37:32+00:00'
+                        metadata: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
 components:
   parameters:
     SourcePathParam:
@@ -1035,6 +1310,28 @@ components:
         redeemed_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
         url: { type: string, description: Shareable link path for the code. }
+
+    League:
+      type: object
+      required: [id, name, type]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        owner_id: { type: string, format: uuid }
+        type: { type: string, enum: [round_robin, bracket] }
+        member_count: { type: integer }
+
+    StandingRow:
+      type: object
+      required: [rank, user, points, is_me]
+      properties:
+        rank: { type: integer }
+        user: { $ref: '#/components/schemas/UserPublic' }
+        points: { type: integer }
+        wins: { type: integer }
+        losses: { type: integer }
+        streak: { type: integer }
+        is_me: { type: boolean }
 
     ChallengeRow:
       type: object

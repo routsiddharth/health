@@ -105,6 +105,28 @@ struct SupabaseBackend: Sendable {
         )
     }
 
+    // MARK: Leagues & profile stats (B5)
+
+    func listLeagues() async throws -> [LeagueDTO] {
+        try await transport.get("leagues")
+    }
+
+    func getStandings(leagueID: UUID) async throws -> StandingsResponseDTO {
+        try await transport.get("leagues/\(leagueID.uuidString.lowercased())/standings")
+    }
+
+    func getRecap(seasonID: UUID) async throws -> RecapDTO {
+        try await transport.get("seasons/\(seasonID.uuidString.lowercased())/recap")
+    }
+
+    func getMeStats() async throws -> MeStatsDTO {
+        try await transport.get("me/stats")
+    }
+
+    func getMeTrophies() async throws -> TrophiesResponseDTO {
+        try await transport.get("me/trophies")
+    }
+
     // MARK: Sync cursors
 
     func listCursors() async throws -> [SyncCursorDTO] {

@@ -140,6 +140,43 @@ final class DTOFixtureTests: XCTestCase {
         XCTAssertFalse(empty.hasOpponent)
     }
 
+    func testGetStandings() throws {
+        let standings = try decodeFixture(StandingsResponseDTO.self, "getStandings")
+        XCTAssertEqual(standings.league.name, "Recovery Club")
+        XCTAssertEqual(standings.season.weekNumber, 27)
+        XCTAssertEqual(standings.thisWeek.count, 2)
+        XCTAssertEqual(standings.thisWeek.filter(\.isMe).count, 1)
+
+        let circle = Mapping.circleStandings(standings)
+        XCTAssertEqual(circle.clubLine, "Recovery Club · week 27")
+        XCTAssertEqual(circle.thisWeek.first?.name, "You")
+        XCTAssertEqual(circle.thisWeek.first?.score, "5,942", "points format as grouped display strings")
+        XCTAssertEqual(circle.allTime.first?.name, "Jordan")
+    }
+
+    func testGetSeasonRecap() throws {
+        let recap = try decodeFixture(RecapDTO.self, "getSeasonRecap")
+        let weekly = Mapping.weeklyRecap(recap)
+        XCTAssertEqual(weekly.kicker, "Week 27 · privacy-safe")
+        XCTAssertTrue(weekly.headline.contains("out-rested"), "rank 1 gets the winner headline")
+        XCTAssertEqual(weekly.stats.first?.value, "5,942")
+        XCTAssertEqual(weekly.stats[2].value, "7h 41m", "avg sleep formats as duration")
+    }
+
+    func testGetMeStats() throws {
+        let stats = try decodeFixture(MeStatsDTO.self, "getMeStats")
+        XCTAssertEqual(stats.streak, 12)
+        XCTAssertEqual(stats.trophyCatalogSize, 5)
+    }
+
+    func testGetMeTrophies() throws {
+        let response = try decodeFixture(TrophiesResponseDTO.self, "getMeTrophies")
+        let trophyCase = Mapping.trophyCase(response, streak: 12, now: Date(timeIntervalSince1970: 1_782_000_000))
+        XCTAssertEqual(trophyCase.unlockedLine, "2 of 5 unlocked")
+        XCTAssertEqual(trophyCase.trophies.count, 5, "full catalog renders; unearned are locked")
+        XCTAssertEqual(trophyCase.trophies.filter(\.isLocked).count, 3)
+    }
+
     // MARK: Error envelope
 
     func testErrorEnvelope() throws {

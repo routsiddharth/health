@@ -120,7 +120,14 @@ Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state:
   (`settle_due_challenges()` swept on challenge reads). Opponents resolve
   through the `user_public` view only. Chat is deliberately NOT built
   (stays mocked in the app; not in plan §5).
-- B2, B5–B8 planned.
+- **B5 done** — leagues/league_members/seasons, precomputed `standings`
+  (recomputed on read; queue-able later), trophies (fact-derived, awarded
+  lazily + on settlement), `GET /leagues/:id/standings`,
+  `GET /seasons/:id/recap`, `GET /me/stats`, `GET /me/trophies`.
+  Cross-member numbers go through `all_time_stats()` (league-mates only)
+  and the standings table — the §9 shareable tier (scores/wins/badges),
+  never raw health rows.
+- B2, B6–B8 planned.
 
 `scripts/seed-dev.sh` seeds the iOS dev-login user with a week of events
 across all five categories — run it before demoing the app locally.

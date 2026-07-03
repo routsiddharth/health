@@ -1,0 +1,19 @@
+{
+  "path": "/me/stats",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "streak": 12,
+      "duels_won": 23,
+      "trophies_count": 2,
+      "trophy_catalog_size": 5,
+      "sources_active": 3
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

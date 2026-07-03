@@ -1,0 +1,33 @@
+{
+  "path": "/me/trophies",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "catalog": [
+        "duel_winner",
+        "sleep_king",
+        "clean_week",
+        "week_streak",
+        "comeback"
+      ],
+      "earned": [
+        {
+          "kind": "week_streak",
+          "awarded_at": "2026-07-03T10:37:32+00:00",
+          "metadata": {}
+        },
+        {
+          "kind": "clean_week",
+          "awarded_at": "2026-07-03T10:37:32+00:00",
+          "metadata": {}
+        }
+      ]
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

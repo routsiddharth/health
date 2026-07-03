@@ -1,0 +1,20 @@
+{
+  "path": "/leagues",
+  "method": "GET",
+  "responses": {
+    "200": [
+      {
+        "id": "9a2b3c40-0000-4000-8000-000000000001",
+        "name": "Recovery Club",
+        "type": "round_robin",
+        "member_count": 3
+      }
+    ],
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

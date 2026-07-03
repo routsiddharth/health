@@ -117,7 +117,23 @@ final class AppStore {
             } else {
                 phase = .connect
             }
+            return
         }
+
+        #if DEBUG
+        // `-auto-signin` — drive the whole onboarding without taps, for
+        // live-data screenshots as a specific user:
+        //   simctl launch booted com.healthleague.app \
+        //     -reset-state -auto-signin -dev-email dev@healthleague.local -tab circle
+        // (Assumes HealthKit permission was already granted on this
+        // simulator; a fresh simulator would stop at the HK sheet.)
+        if ProcessInfo.processInfo.arguments.contains("-auto-signin") {
+            await signIn()
+            if phase == .connect {
+                await connectAppleHealth()
+            }
+        }
+        #endif
     }
 
     /// Foreground hook — incremental HealthKit sync, then refresh Today.
@@ -141,7 +157,7 @@ final class AppStore {
         do {
             today = try await api.todaySnapshot()
         } catch {
-            if today == nil { loadFailures.insert(.today) }
+            await noteLoadFailure(error, domain: .today, isEmpty: today == nil)
         }
     }
 
@@ -151,7 +167,7 @@ final class AppStore {
         do {
             duel = try await api.duelState()
         } catch {
-            if duel == nil { loadFailures.insert(.duel) }
+            await noteLoadFailure(error, domain: .duel, isEmpty: duel == nil)
         }
     }
 
@@ -161,7 +177,7 @@ final class AppStore {
         do {
             standings = try await api.circleStandings()
         } catch {
-            if standings == nil { loadFailures.insert(.standings) }
+            await noteLoadFailure(error, domain: .standings, isEmpty: standings == nil)
         }
     }
 
@@ -171,8 +187,18 @@ final class AppStore {
         do {
             profile = try await api.profile()
         } catch {
-            if profile == nil { loadFailures.insert(.profile) }
+            await noteLoadFailure(error, domain: .profile, isEmpty: profile == nil)
         }
+    }
+
+    /// A dead session (refresh token revoked/expired, account deleted)
+    /// bounces to Welcome instead of stranding the user on retry cards.
+    private func noteLoadFailure(_ error: Error, domain: DataDomain, isEmpty: Bool) async {
+        if case APIError.notSignedIn = error {
+            await signOut()
+            return
+        }
+        if isEmpty { loadFailures.insert(domain) }
     }
 
     // MARK: Flows
