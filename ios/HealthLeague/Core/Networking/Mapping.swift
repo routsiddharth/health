@@ -307,6 +307,27 @@ enum Mapping {
         return palettes[abs(id.uuidString.hashValue) % palettes.count]
     }
 
+    /// Deterministic fallback hue when a profile predates `orb_hue` rollout
+    /// (mock data, or a cached DTO from before the column existed) — real
+    /// data always carries a real stored hue.
+    static func fallbackHue(for id: UUID?) -> Double {
+        guard let id else { return 220 }
+        return Double(abs(id.uuidString.hashValue) % 360)
+    }
+
+    /// `UserPublicDTO` → the shared identity shape every new social screen
+    /// renders through (arena-pulse-plan.md §3).
+    static func person(from user: UserPublicDTO, meName: String = "You") -> PersonRef {
+        let isSelf = user.displayName == nil && user.handle == nil && user.id == nil
+        let name = isSelf ? meName : (user.displayName ?? user.handle ?? "Someone")
+        return PersonRef(
+            id: user.id?.uuidString ?? UUID().uuidString,
+            name: name,
+            handle: user.handle,
+            hue: user.orbHue ?? fallbackHue(for: user.id)
+        )
+    }
+
     // MARK: Sleep detail
 
     /// Composes the drill-down from a 7-day score range + the raw timeline
@@ -393,7 +414,8 @@ enum Mapping {
         user: UserDTO,
         stats: MeStatsDTO,
         league: LeagueDTO?,
-        myRank: Int?
+        myRank: Int?,
+        trend: [Double] = []
     ) -> UserProfile {
         let name = user.displayName ?? user.handle
         var clubLine = "No circle yet"
@@ -404,13 +426,23 @@ enum Mapping {
         return UserProfile(
             name: name,
             initial: String(name.prefix(1)).uppercased(),
+            orbHue: user.orbHue ?? fallbackHue(for: user.id),
             clubLine: clubLine,
             streak: stats.streak,
             duelsWon: stats.duelsWon,
             trophies: stats.trophiesCount,
             trophyProgress: "\(stats.trophiesCount) of \(stats.trophyCatalogSize)",
-            sourcesActive: "\(stats.sourcesActive) active"
+            sourcesActive: "\(stats.sourcesActive) active",
+            trend: trend,
+            trendLine: trendLine(trend)
         )
+    }
+
+    static func trendLine(_ trend: [Double]) -> String {
+        guard let first = trend.first, let last = trend.last, first > 0 else { return "" }
+        let pct = Int(((last - first) / first * 100).rounded())
+        let arrow = pct > 0 ? "↗" : (pct < 0 ? "↘" : "→")
+        return "\(arrow) \(pct >= 0 ? "+" : "")\(pct)%"
     }
 
     /// Display metadata for the server's trophy kinds.
@@ -461,6 +493,205 @@ enum Mapping {
                 .init(value: sleepLabel, label: "Avg sleep"),
                 .init(value: "\(recap.me.streakDays)", label: "Day streak"),
             ]
+        )
+    }
+
+    // MARK: Arena (Stage 1)
+
+    static func arenaOverview(
+        challenges: [ChallengeDTO],
+        rivals: [SuggestedRivalDTO],
+        leagues: [LeagueDTO],
+        myID: UUID
+    ) -> ArenaOverview {
+        let duels = challenges
+            .filter { $0.status == "active" }
+            .map { challenge -> DuelSummary in
+                let sides = sides(of: challenge, myID: myID)
+                return DuelSummary(
+                    id: challenge.id.uuidString,
+                    opponent: person(from: sides.opponent),
+                    myScore: sides.myTotal,
+                    opponentScore: sides.theirTotal,
+                    kickerLine: duelKicker(challenge)
+                )
+            }
+        let suggestions = rivals.map { RivalSuggestion(id: $0.user.id?.uuidString ?? UUID().uuidString, person: person(from: $0.user), reason: $0.reason) }
+        let circles = leagues.map { league -> CircleSummary in
+            CircleSummary(
+                id: league.id.uuidString,
+                name: league.name,
+                rank: league.me?.rank,
+                delta: league.me?.delta ?? 0,
+                memberCount: league.memberCount ?? league.memberAvatars?.count ?? 0,
+                memberHues: (league.memberAvatars ?? []).map { $0.orbHue ?? fallbackHue(for: $0.id) },
+                leadOrGap: league.me?.leadOrGap,
+                totalScore: league.me?.points
+            )
+        }
+        return ArenaOverview(activeDuels: duels, suggestedRivals: suggestions, circles: circles)
+    }
+
+    static func duelKicker(_ challenge: ChallengeDTO, now: Date = .now) -> String {
+        guard let start = ISODate.parse(challenge.startsAt), let end = ISODate.parse(challenge.endsAt) else {
+            return "\(challenge.type.capitalized) duel"
+        }
+        let total = max(1, Int(ceil(end.timeIntervalSince(start) / 86400)))
+        let day = min(total, max(1, Int(now.timeIntervalSince(start) / 86400) + 1))
+        return "Day \(day) of \(total) · pride only"
+    }
+
+    // MARK: Duel detail (Stage 1)
+
+    static func duelDetail(challenge: ChallengeDTO, myID: UUID, myHue: Double) -> DuelDetailVM {
+        let sides = sides(of: challenge, myID: myID)
+        let categories = challenge.categories.map { category -> DuelCategory in
+            let mine = sides.myToday[category] ?? 0
+            let theirs = sides.theirToday[category] ?? 0
+            return DuelCategory(
+                name: categoryDisplayNames[category] ?? category.capitalized,
+                mine: mine, theirs: theirs, winning: mine >= theirs
+            )
+        }
+        let iAmA = challenge.a.id == myID
+        let series = (challenge.series ?? []).map { point -> Double in
+            Double(iAmA ? point.gap : -point.gap)
+        }
+        return DuelDetailVM(
+            challengeID: challenge.id.uuidString,
+            me: PersonRef(id: myID.uuidString, name: "You", handle: nil, hue: myHue),
+            opponent: person(from: sides.opponent),
+            kickerLine: duelKicker(challenge),
+            myScore: sides.myTotal,
+            opponentScore: sides.theirTotal,
+            series: series,
+            categories: categories,
+            canChat: challenge.status == "active"
+        )
+    }
+
+    // MARK: People (Stage 1)
+
+    static func peopleList(
+        friends: [FriendRowDTO],
+        rivals: [SuggestedRivalDTO],
+        activeOpponentIDs: Set<String>,
+        inviteLink: String
+    ) -> PeopleList {
+        var friendRows: [FriendRow] = []
+        var incoming: [FriendRequestRow] = []
+        var outgoing: [FriendRequestRow] = []
+
+        for row in friends {
+            guard let friend = row.friend else { continue }
+            let ref = person(from: friend)
+            switch row.status {
+            case "accepted":
+                friendRows.append(FriendRow(
+                    id: row.id.uuidString, person: ref,
+                    subtitle: row.since.prefix(10).description,
+                    isDueling: activeOpponentIDs.contains(ref.id)
+                ))
+            case "pending":
+                if row.direction == "incoming" {
+                    incoming.append(FriendRequestRow(id: row.id.uuidString, person: ref))
+                } else {
+                    outgoing.append(FriendRequestRow(id: row.id.uuidString, person: ref))
+                }
+            default: break
+            }
+        }
+
+        let suggestions = rivals.map {
+            RivalSuggestion(id: $0.user.id?.uuidString ?? UUID().uuidString, person: person(from: $0.user), reason: $0.reason)
+        }
+
+        return PeopleList(
+            friends: friendRows, incomingRequests: incoming, outgoingRequests: outgoing,
+            suggestions: suggestions, inviteLink: inviteLink
+        )
+    }
+
+    // MARK: Pulse (Stage 2)
+
+    static func relativeTime(_ iso: String, now: Date = .now) -> String {
+        guard let date = ISODate.parse(iso) else { return "" }
+        let seconds = now.timeIntervalSince(date)
+        if seconds < 60 { return "now" }
+        if seconds < 3600 { return "\(Int(seconds / 60))m" }
+        if seconds < 86400 { return "\(Int(seconds / 3600))h" }
+        return "\(Int(seconds / 86400))d"
+    }
+
+    static func pulsePost(from dto: PulsePostDTO, myID: UUID) -> PulsePostVM {
+        let snapshot = dto.snapshot
+        var metricLabel: String?
+        var metricValue: Int?
+        var duelMini: DuelMiniVM?
+        var trophyEmoji: String?
+        var trophyName: String?
+
+        switch dto.kind {
+        case "aura":
+            metricLabel = "aura"
+            metricValue = snapshot?["score"]?.intValue
+        case "category":
+            let category = snapshot?["category"]?.stringValue ?? ""
+            metricLabel = categoryDisplayNames[category]?.lowercased() ?? category
+            metricValue = snapshot?["score"]?.intValue
+        case "streak":
+            metricLabel = "day streak"
+            metricValue = snapshot?["streak"]?.intValue
+        case "duel":
+            let opponentName = snapshot?["opponent"]?["display_name"]?.stringValue
+                ?? snapshot?["opponent"]?["handle"]?.stringValue ?? "Rival"
+            duelMini = DuelMiniVM(
+                challengeID: "",
+                myScore: snapshot?["score"]?.intValue ?? 0,
+                opponentName: opponentName,
+                opponentScore: snapshot?["opponent_score"]?.intValue ?? 0,
+                gap: snapshot?["gap"]?.intValue ?? 0
+            )
+        case "trophy":
+            let kind = snapshot?["kind"]?.stringValue ?? ""
+            let display = trophyDisplay[kind]
+            trophyEmoji = display?.0 ?? "🏆"
+            trophyName = display?.1 ?? kind.replacingOccurrences(of: "_", with: " ").capitalized
+        default: break
+        }
+
+        return PulsePostVM(
+            id: dto.id.uuidString,
+            author: person(from: dto.author),
+            relativeTime: relativeTime(dto.createdAt),
+            kind: dto.kind,
+            body: dto.body,
+            metricLabel: metricLabel,
+            metricValue: metricValue,
+            sparkline: nil,
+            duelMini: duelMini,
+            trophyEmoji: trophyEmoji,
+            trophyName: trophyName,
+            reactions: dto.reactions,
+            myReactions: dto.myReactions,
+            isMine: dto.author.id == myID
+        )
+    }
+
+    static func pulseFeed(_ dto: PulseFeedDTO, myID: UUID) -> PulseFeedVM {
+        PulseFeedVM(posts: dto.items.map { pulsePost(from: $0, myID: myID) }, nextCursor: dto.nextCursor)
+    }
+
+    static func postDetail(_ dto: PulsePostDetailDTO, myID: UUID) -> PostDetailVM {
+        let post = pulsePost(from: PulsePostDTO(
+            id: dto.id, author: dto.author, kind: dto.kind, body: dto.body,
+            snapshot: dto.snapshot, mediaUrl: dto.mediaUrl, visibility: dto.visibility,
+            leagueId: dto.leagueId, createdAt: dto.createdAt, reactions: dto.reactions,
+            myReactions: dto.myReactions
+        ), myID: myID)
+        return PostDetailVM(
+            post: post,
+            reactedBy: dto.reactedBy.map { (person: person(from: $0.user), kind: $0.kind) }
         )
     }
 

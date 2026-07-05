@@ -43,6 +43,9 @@ struct TodaySnapshot {
     var aura: Int
     var deltaFromYesterday: Int
     var duelLine: String?          // "you lead Jordan by 35"
+    /// Set alongside `duelLine` — lets Today's jump-to-duel button push
+    /// straight to the battlefront instead of just switching tabs.
+    var activeChallengeID: String?
     var metrics: [MetricScore]
     var timeline: [TimelineEntry]
 }
@@ -119,6 +122,9 @@ struct CircleMember: Identifiable {
     var score: String
     var isMe: Bool = false
     var palette: AvatarPalette
+    /// Rank change since the last recompute — `nil` when unknown (e.g. mock
+    /// data / a first-ever standings row). Drives `MovementBadge`.
+    var delta: Int? = nil
 }
 
 struct CircleStandings {
@@ -132,12 +138,16 @@ struct CircleStandings {
 struct UserProfile {
     var name: String
     var initial: String
+    var orbHue: Double = 214
     var clubLine: String           // "Recovery Club · Rank #1"
     var streak: Int
     var duelsWon: Int
     var trophies: Int
     var trophyProgress: String     // "14 of 30"
     var sourcesActive: String      // "3 active"
+    /// 30-day aura trend, oldest first — feeds the You `Sparkline`.
+    var trend: [Double] = []
+    var trendLine: String = ""     // "↗ +14%"
 }
 
 struct Trophy: Identifiable {
@@ -198,4 +208,137 @@ struct DataSource: Identifiable {
     var subtitle: String
     var tint: Color
     var status: Status
+}
+
+// MARK: - A person, identity-orb driven (Arena rivals, People rows, Pulse
+// authors/reactors) — the shared shape for anywhere aura-orb.js-style
+// identity appears (arena-pulse-plan.md §3).
+
+struct PersonRef: Identifiable, Hashable {
+    var id: String
+    var name: String
+    var handle: String?
+    var hue: Double
+}
+
+// MARK: - Arena (arena-pulse-plan.md §4.1)
+
+struct ArenaOverview {
+    var activeDuels: [DuelSummary]
+    var suggestedRivals: [RivalSuggestion]
+    var circles: [CircleSummary]
+}
+
+struct DuelSummary: Identifiable {
+    var id: String   // challenge id
+    var opponent: PersonRef
+    var myScore: Int
+    var opponentScore: Int
+    var kickerLine: String   // "Day 3 of 7 · pride only"
+}
+
+struct RivalSuggestion: Identifiable {
+    var id: String   // user id
+    var person: PersonRef
+    var reason: String
+}
+
+struct CircleSummary: Identifiable {
+    var id: String   // league id
+    var name: String
+    var rank: Int?
+    var delta: Int
+    var memberCount: Int
+    var memberHues: [Double]
+    var leadOrGap: Int?
+    var totalScore: Int?
+}
+
+// MARK: - Duel detail (arena-pulse-plan.md §4.3)
+
+struct DuelDetailVM {
+    var challengeID: String
+    var me: PersonRef
+    var opponent: PersonRef
+    var kickerLine: String
+    var myScore: Int
+    var opponentScore: Int
+    /// Cumulative gap per scored day, oldest first — feeds `Sparkline`.
+    var series: [Double]
+    var categories: [DuelCategory]
+    var canChat: Bool
+}
+
+// MARK: - Circle detail (arena-pulse-plan.md §4.2) — reuses CircleStandings/
+// CircleMember; movement delta is the only addition.
+
+// MARK: - People (arena-pulse-plan.md §4.8)
+
+struct PeopleList {
+    var friends: [FriendRow]
+    var incomingRequests: [FriendRequestRow]
+    var outgoingRequests: [FriendRequestRow]
+    var suggestions: [RivalSuggestion]
+    var inviteLink: String
+}
+
+struct FriendRow: Identifiable {
+    var id: String
+    var person: PersonRef
+    var subtitle: String
+    var isDueling: Bool
+}
+
+struct FriendRequestRow: Identifiable {
+    var id: String   // friend edge id
+    var person: PersonRef
+}
+
+// MARK: - Pulse (arena-pulse-plan.md §4.4, §4.8)
+
+struct PulseFeedVM {
+    var posts: [PulsePostVM]
+    var nextCursor: String?
+}
+
+struct DuelMiniVM {
+    var challengeID: String
+    var myScore: Int
+    var opponentName: String
+    var opponentScore: Int
+    var gap: Int
+}
+
+struct PulsePostVM: Identifiable {
+    var id: String
+    var author: PersonRef
+    var relativeTime: String
+    var kind: String   // aura, category, duel, trophy, streak, text
+    var body: String?
+    var metricLabel: String?
+    var metricValue: Int?
+    var sparkline: [Double]?
+    var duelMini: DuelMiniVM?
+    var trophyEmoji: String?
+    var trophyName: String?
+    var reactions: [String: Int]
+    var myReactions: [String]
+    var isMine: Bool
+}
+
+struct PostDetailVM {
+    var post: PulsePostVM
+    var reactedBy: [(person: PersonRef, kind: String)]
+}
+
+// MARK: - Compose (arena-pulse-plan.md §4.8)
+
+struct MomentOption: Identifiable {
+    var id: String   // "aura" | "category:<name>" | "streak" | "duel:<id>"
+    var icon: String
+    var title: String
+    var valueLine: String
+    var kind: String
+    var category: String?
+    var challengeID: String?
 }

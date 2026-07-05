@@ -1,0 +1,21 @@
+{
+  "path": "/users/search",
+  "method": "GET",
+  "responses": {
+    "200": [
+      {
+        "id": "1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b",
+        "display_name": "Jordan Reyes",
+        "handle": "jordan",
+        "avatar_url": null,
+        "orb_hue": 40
+      }
+    ],
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

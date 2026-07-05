@@ -1,0 +1,12 @@
+{
+  "path": "/pulse/{id}/report",
+  "method": "POST",
+  "responses": {
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

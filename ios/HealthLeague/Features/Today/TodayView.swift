@@ -57,8 +57,15 @@ struct TodayView: View {
 
             Button {
                 Haptics.light()
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                    store.tab = .duel
+                // Active duel → straight to the battlefront; otherwise the
+                // Arena tab (Duels segment), which owns the invite-a-rival
+                // empty state (arena-pulse-plan.md §4.6).
+                if let challengeID = today.activeChallengeID {
+                    push(.duelDetail(challengeID: challengeID))
+                } else {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                        store.tab = .arena
+                    }
                 }
             } label: {
                 HStack(spacing: 4) {

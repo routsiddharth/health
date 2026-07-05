@@ -127,6 +127,84 @@ struct SupabaseBackend: Sendable {
         try await transport.get("me/trophies")
     }
 
+    // MARK: Friends & rivals (Stage 1 — arena-pulse-plan.md §6.1)
+
+    func listFriends() async throws -> [FriendRowDTO] {
+        try await transport.get("friends")
+    }
+
+    @discardableResult
+    func createFriend(userID: UUID) async throws -> FriendRowDTO {
+        try await transport.send(method: "POST", path: "friends", body: ["user_id": userID.uuidString])
+    }
+
+    @discardableResult
+    func acceptFriend(id: UUID) async throws -> FriendRowDTO {
+        try await transport.send(method: "POST", path: "friends/\(id.uuidString.lowercased())/accept", body: Optional<Int>.none)
+    }
+
+    func declineFriend(id: UUID) async throws {
+        try await transport.sendExpectingNoContent(method: "POST", path: "friends/\(id.uuidString.lowercased())/decline")
+    }
+
+    func searchUsers(query: String) async throws -> [UserPublicDTO] {
+        try await transport.get("users/search", query: [URLQueryItem(name: "q", value: query)])
+    }
+
+    func suggestedRivals() async throws -> [SuggestedRivalDTO] {
+        try await transport.get("rivals/suggested")
+    }
+
+    @discardableResult
+    func createChallenge(opponentID: UUID, type: String = "weekly") async throws -> ChallengeDTO {
+        try await transport.send(
+            method: "POST", path: "challenges",
+            body: ["opponent_id": opponentID.uuidString, "type": type]
+        )
+    }
+
+    // MARK: Pulse (Stage 2 — arena-pulse-plan.md §6.1)
+
+    func listPulse(cursor: String? = nil, limit: Int = 20) async throws -> PulseFeedDTO {
+        var query = [URLQueryItem(name: "limit", value: "\(limit)")]
+        if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
+        return try await transport.get("pulse", query: query)
+    }
+
+    func getPulsePost(id: UUID) async throws -> PulsePostDetailDTO {
+        try await transport.get("pulse/\(id.uuidString.lowercased())")
+    }
+
+    @discardableResult
+    func createPost(_ request: CreatePostRequestDTO) async throws -> PulsePostDTO {
+        try await transport.send(method: "POST", path: "pulse", body: request)
+    }
+
+    func deletePost(id: UUID) async throws {
+        try await transport.sendExpectingNoContent(method: "DELETE", path: "pulse/\(id.uuidString.lowercased())")
+    }
+
+    @discardableResult
+    func react(postID: UUID, kind: String) async throws -> PulsePostDTO {
+        try await transport.send(
+            method: "POST", path: "pulse/\(postID.uuidString.lowercased())/reactions", body: ["kind": kind]
+        )
+    }
+
+    @discardableResult
+    func unreact(postID: UUID, kind: String) async throws -> PulsePostDTO {
+        try await transport.send(
+            method: "DELETE", path: "pulse/\(postID.uuidString.lowercased())/reactions/\(kind)",
+            body: Optional<Int>.none
+        )
+    }
+
+    func reportPost(postID: UUID, reason: String) async throws {
+        try await transport.sendExpectingNoContent(
+            method: "POST", path: "pulse/\(postID.uuidString.lowercased())/report"
+        )
+    }
+
     // MARK: Sync cursors
 
     func listCursors() async throws -> [SyncCursorDTO] {

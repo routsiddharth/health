@@ -147,7 +147,11 @@ Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state:
   (SECURITY DEFINER; tables are SELECT-only to clients so scores can't be
   forged), recompute inline on ingest per touched `local_date` + lazily from
   `GET /scores/today`, `/scores` endpoints. "Today" is bucketed by
-  `users.timezone` (the iOS app keeps it synced to the device).
+  `users.timezone` (the iOS app keeps it synced to the device). Score
+  eligibility is source-gated in `recompute_scores()`: only `apple_health`
+  and `screen_time` events feed baselines, daily category scores, Aura,
+  matchup points, standings, trophies, or score-triggered pushes. Other
+  ingested sources can remain on the timeline but do not affect competition.
 - **B4 done** — friends, invites (opaque codes; unauth preview is redacted
   and served via the admin client — note service_role needs explicit GRANTs
   in this project, nothing is default-granted), 1v1 challenges,
@@ -219,8 +223,9 @@ Tracked against `../docs/backend-plan.md` §13 (B0–B8). Current state:
   verified: the object is actually gone, not just hidden). `MealAnalyzer` is
   a stubbed interface (`_shared/meal-analyzer.ts`) — `estimate` is always
   the empty shape; `POST /meals` also writes a `health_events` row
-  (`type=meal`) so diet-category scoring picks up logged meals exactly like
-  any other ingested event, no B3 changes needed. `ScreenTimeAdapter`
+  (`type=meal`) for timeline/history, but manual meal logs are no longer
+  score-eligible while scoring is limited to Apple Health + Screen Time.
+  `ScreenTimeAdapter`
   accepts a daily on-device DeviceActivity aggregate (one total-minutes
   number, `metadata: {}` — never per-app data, matching §9's "fallback
   entries never expose app names"); real on-device collection is iOS-side

@@ -1,49 +1,67 @@
 import SwiftUI
 
-/// The Aura orb — the app's signature element. A softly-lit sphere
-/// (periwinkle → peach → mauve) that breathes on a 6.5s cycle while a
-/// faint light band sweeps across it every 9s.
-///
-/// Ported from the prototype's `.orb` CSS; honors Reduce Motion by
-/// rendering a still sphere.
+/// The Aura orb — the app's signature identity primitive, ported from the
+/// canonical `aura-orb.js` spec (root of the repo): ONE stored `hue` per
+/// user drives every personal orb via tonal aurora gradients (light bloom →
+/// mid highlight → body → deep base, all at that single hue). `initials` or
+/// `value` render inside; `shape: .fill` fills the parent box instead of a
+/// fixed circle (profile headers, share-card fills); `animate` is a slow
+/// drift, hero-only — honors Reduce Motion by holding still.
 struct Orb: View {
-    enum Style {
-        /// Full-color living orb.
-        case live
-        /// Desaturated, becalmed variant (opponent side, empty states).
-        case dim
-    }
+    enum Shape { case orb, fill }
 
-    var size: CGFloat
-    var value: Int?
-    var label: String?
+    /// Pre-hue-parity convenience: `.live`/`.dim` map to a default hue so
+    /// existing call sites (Today hero, Duel face-off) keep compiling
+    /// unchanged. New call sites — Arena, People, Pulse, share cards —
+    /// should pass a real per-user `hue` instead.
+    enum Style { case live, dim }
+
+    /// 0–360. When `nil`, falls back to `style` (see above).
+    var hue: Double?
+    var size: CGFloat = 44
+    var value: Int? = nil
+    var initials: String? = nil
+    /// Caption under a `value` (e.g. "Today's aura") — an app-level
+    /// addition layered on the primitive, not part of the aura-orb.js spec.
+    var label: String? = nil
     var style: Style = .live
-    /// Animate the score counting up on first appearance.
+    var shape: Shape = .orb
+    /// Slow living drift — hero orbs only (aura-orb.js `[animate]`).
+    var animate: Bool = false
+    /// Animate the value counting up on first appearance.
     var countUp: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var resolvedHue: Double { hue ?? (style == .live ? 18 : 252) }
+    private var isDimmed: Bool { hue == nil && style == .dim }
+
     var body: some View {
         ZStack {
-            if reduceMotion {
+            if reduceMotion || !animate {
                 sphere
             } else {
                 TimelineView(.animation) { context in
                     let t = context.date.timeIntervalSinceReferenceDate
                     sphere
-                        // CSS `breath`: scale 1 → 1.022 over 6.5s, ease-in-out
-                        .scaleEffect(breathScale(at: t))
+                        .scaleEffect(driftScale(at: t))
+                        .offset(driftOffset(at: t))
                 }
             }
 
-            if let value {
+            if value != nil || initials != nil {
                 VStack(spacing: 4) {
-                    CountUpText(
-                        target: value,
-                        font: .hanken(.extraBold, size * 0.29, relativeTo: .largeTitle),
-                        animated: countUp && !reduceMotion
-                    )
-                    if let label {
+                    if let value {
+                        CountUpText(
+                            target: value,
+                            font: .serif(size * 0.34, weight: .semiBold),
+                            animated: countUp && !reduceMotion
+                        )
+                    } else if let initials {
+                        Text(String(initials.prefix(2)).uppercased())
+                            .font(.hanken(.extraBold, size * 0.36, relativeTo: .headline))
+                    }
+                    if let label, value != nil {
                         Text(label.uppercased())
                             .font(.hanken(.extraBold, 9.5, relativeTo: .caption2))
                             .kerning(1.9)
@@ -51,112 +69,146 @@ struct Orb: View {
                     }
                 }
                 .foregroundStyle(.white)
-                .shadow(color: Color(hex: 0x503750, alpha: 0.4), radius: 7, y: 2)
+                .shadow(color: Color(hex: 0x322337, alpha: 0.55), radius: 5, y: 1)
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: fixedSize, height: fixedSize)
+        .frame(maxWidth: expandsToFill ? .infinity : nil, maxHeight: expandsToFill ? .infinity : nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
 
-    // MARK: Sphere layers
+    private var expandsToFill: Bool { shape == .fill }
+    private var fixedSize: CGFloat? { shape == .fill ? nil : size }
 
+    // MARK: Sphere
+
+    @ViewBuilder
     private var sphere: some View {
-        Circle()
-            .fill(
-                sphereGradient
-                    // CSS inset highlights: lit from above, shaded below
-                    .shadow(.inner(color: .white.opacity(0.55), radius: 19, y: 8))
-                    .shadow(.inner(color: Color(hex: 0x5A3C46, alpha: 0.22), radius: 24, y: -11))
+        let shapeView: AnyShape = shape == .fill
+            ? AnyShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            : AnyShape(Circle())
+
+        shapeView
+            .fill(bodyGradient)
+            .overlay(bloom)
+            .overlay(specular)
+            .clipShape(shapeView)
+            .saturation(isDimmed ? 0.55 : 1)
+            .opacity(isDimmed ? 0.9 : 1)
+            .shadow(
+                color: tone(hueOffset: 0, saturation: 0.5, lightness: 0.45).opacity(isDimmed ? 0.22 : 0.42),
+                radius: size * 0.17, y: size * 0.11
             )
-            .overlay { if style == .live { sheen } }
-            .clipShape(Circle())
-            .saturation(style == .dim ? 0.55 : 1)
-            .shadow(color: haloColor, radius: haloRadius, y: haloOffset)
     }
 
-    private var sphereGradient: RadialGradient {
+    /// Body → deep base — CSS `radial-gradient(circle at 42% 34%, body, deep 96%)`.
+    private var bodyGradient: RadialGradient {
         RadialGradient(
-            stops: style == .live ? Aura.orbStops : Aura.orbDimStops,
-            center: UnitPoint(x: 0.34, y: 0.27),
-            startRadius: 0,
-            // farthest-corner from (0.34, 0.27), matching CSS `circle at 34% 27%`
-            endRadius: size * 0.99
+            colors: [tone(hueOffset: 0, saturation: 0.66, lightness: 0.56), deepColor],
+            center: UnitPoint(x: 0.42, y: 0.34),
+            startRadius: 0, endRadius: max(size, 200) * 0.62
         )
     }
 
-    /// The rotating light band — CSS `.orb::after` conic-gradient at 170% scale.
-    private var sheen: some View {
-        Group {
-            if reduceMotion {
-                sheenGradient.opacity(0.5)
-            } else {
-                TimelineView(.animation) { context in
-                    let t = context.date.timeIntervalSinceReferenceDate
-                    let angle = (t.truncatingRemainder(dividingBy: 9) / 9) * 360
-                    sheenGradient
-                        .rotationEffect(.degrees(angle))
-                }
-            }
+    private var deepColor: Color { tone(hueOffset: 6, saturation: 0.64, lightness: 0.34) }
+
+    /// The layered "aurora" bloom — light top-left, a soft mid highlight,
+    /// and a deep pool at the base — CSS `.field`'s stacked radial-gradients.
+    private var bloom: some View {
+        ZStack {
+            RadialGradient(
+                stops: [
+                    .init(color: tone(hueOffset: -4, saturation: 0.62, lightness: 0.86), location: 0),
+                    .init(color: .clear, location: 0.62),
+                ],
+                center: UnitPoint(x: 0.34, y: 0.26), startRadius: 0, endRadius: max(size, 200) * 0.5
+            )
+            RadialGradient(
+                stops: [
+                    .init(color: tone(hueOffset: 3, saturation: 0.70, lightness: 0.72).opacity(0.9), location: 0),
+                    .init(color: .clear, location: 0.6),
+                ],
+                center: UnitPoint(x: 0.62, y: 0.42), startRadius: 0, endRadius: max(size, 200) * 0.55
+            )
+            RadialGradient(
+                stops: [
+                    .init(color: deepColor.opacity(0.75), location: 0),
+                    .init(color: .clear, location: 0.7),
+                ],
+                center: UnitPoint(x: 0.5, y: 1.1), startRadius: 0, endRadius: max(size, 200) * 0.85
+            )
         }
     }
 
-    private var sheenGradient: some View {
-        AngularGradient(
+    /// Small bright specular so it reads as a lit sphere — CSS `.field::after`.
+    private var specular: some View {
+        RadialGradient(
             stops: [
-                .init(color: .white.opacity(0), location: 0.00),
-                .init(color: .white.opacity(0.30), location: 0.18),
-                .init(color: .white.opacity(0), location: 0.42),
-                .init(color: .white.opacity(0), location: 1.00),
+                .init(color: .white.opacity(0.55), location: 0),
+                .init(color: .clear, location: 0.72),
             ],
-            center: .center
+            center: UnitPoint(x: 0.32, y: 0.22), startRadius: 0, endRadius: size * 0.34
         )
-        .scaleEffect(1.7)
-        // fade the band out toward the middle so the angular gradient's
-        // center convergence never shows — the light reads at the rim
-        .mask(
-            RadialGradient(
-                stops: [
-                    .init(color: .clear, location: 0.00),
-                    .init(color: .clear, location: 0.30),
-                    .init(color: .white, location: 0.75),
-                ],
-                center: .center,
-                startRadius: 0,
-                endRadius: size * 0.55
-            )
-        )
-        .blendMode(.screen)
     }
 
-    // MARK: Motion & shadow parameters
+    // MARK: Hue → color
 
-    private func breathScale(at t: TimeInterval) -> CGFloat {
-        // cosine ⇒ ease-in-out between 1 and 1.022, period 6.5s
-        1.011 - 0.011 * cos(.pi * 2 * t / 6.5)
+    /// HSL (matching the CSS formula exactly) → SwiftUI Color. SwiftUI's
+    /// `Color(hue:saturation:brightness:)` is HSB, not HSL, so this converts.
+    private func tone(hueOffset: Double, saturation: Double, lightness: Double) -> Color {
+        let h = (resolvedHue + hueOffset).truncatingRemainder(dividingBy: 360) / 360
+        let (r, g, b) = hslToRGB(h: h < 0 ? h + 1 : h, s: saturation, l: lightness)
+        return Color(.sRGB, red: r, green: g, blue: b, opacity: 1)
     }
 
-    private var haloColor: Color {
-        style == .live
-            ? Aura.orbGlow.opacity(0.45)
-            : Color(hex: 0x786E96, alpha: 0.30)
+    private func hslToRGB(h: Double, s: Double, l: Double) -> (Double, Double, Double) {
+        guard s > 0 else { return (l, l, l) }
+        let q = l < 0.5 ? l * (1 + s) : l + s - l * s
+        let p = 2 * l - q
+        func hue(_ t: Double) -> Double {
+            var t = t
+            if t < 0 { t += 1 }
+            if t > 1 { t -= 1 }
+            if t < 1 / 6 { return p + (q - p) * 6 * t }
+            if t < 1 / 2 { return q }
+            if t < 2 / 3 { return p + (q - p) * (2 / 3 - t) * 6 }
+            return p
+        }
+        return (hue(h + 1 / 3), hue(h), hue(h - 1 / 3))
     }
-    private var haloRadius: CGFloat { style == .live ? size * 0.17 : size * 0.10 }
-    private var haloOffset: CGFloat { style == .live ? size * 0.11 : size * 0.06 }
+
+    // MARK: Drift animation (aura-orb.js `@keyframes drift`, 16s ease-in-out alternate)
+
+    private func driftScale(at t: TimeInterval) -> CGFloat {
+        let phase = (t.truncatingRemainder(dividingBy: 16)) / 16 // 0...1
+        let eased = 0.5 - 0.5 * cos(.pi * 2 * phase) // 0...1 smooth loop
+        return 1.06 + 0.04 * CGFloat(eased)
+    }
+
+    private func driftOffset(at t: TimeInterval) -> CGSize {
+        let phase = (t.truncatingRemainder(dividingBy: 16)) / 16
+        let eased = 0.5 - 0.5 * cos(.pi * 2 * phase)
+        let dx = size * (-0.02 + 0.035 * CGFloat(eased))
+        let dy = size * (0.015 - 0.03 * CGFloat(eased))
+        return CGSize(width: dx, height: dy)
+    }
 
     private var accessibilityText: String {
         if let value {
-            let name = label ?? "aura score"
-            return "\(name), \(value)"
+            return "\(label ?? "score"), \(value)"
         }
-        return "Aura orb"
+        if let initials {
+            return "\(initials) orb"
+        }
+        return "Orb"
     }
 }
 
 // MARK: - Count-up score
 
-/// Number that counts up with the prototype's cubic ease-out (`1-(1-p)³`)
-/// over 1.2s, then locks to the target.
+/// Number that counts up with a cubic ease-out (`1-(1-p)³`) over 1.2s, then
+/// locks to the target.
 struct CountUpText: View {
     var target: Int
     var font: Font
@@ -199,15 +251,22 @@ struct CountUpText: View {
     }
 }
 
-#Preview("Orb") {
+#Preview("Orb — hue parity") {
     ZStack {
         Aura.bg.ignoresSafeArea()
-        VStack(spacing: 40) {
-            Orb(size: 176, value: 847, label: "Today's aura", countUp: true)
-            HStack(spacing: 40) {
-                Orb(size: 104, value: 847)
-                Orb(size: 104, value: 812, style: .dim)
+        VStack(spacing: 32) {
+            Orb(hue: 214, size: 160, value: 847, label: "Today's aura", animate: true, countUp: true)
+            HStack(spacing: 28) {
+                Orb(hue: 214, size: 88, value: 847)
+                Orb(hue: 40, size: 88, value: 812)
+                Orb(hue: 300, size: 60, initials: "MK")
             }
+            HStack(spacing: 28) {
+                Orb(size: 88, value: 847) // legacy .live default
+                Orb(size: 88, style: .dim) // legacy .dim default
+            }
+            Orb(hue: 18, size: 120, shape: .fill)
+                .frame(width: 220, height: 120)
         }
     }
 }

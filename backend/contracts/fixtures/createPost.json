@@ -1,0 +1,35 @@
+{
+  "path": "/pulse",
+  "method": "POST",
+  "request": {
+    "kind": "text",
+    "body": "Feeling great today"
+  },
+  "responses": {
+    "201": {
+      "id": "7e2a1c40-0000-4000-8000-000000000002",
+      "author": {
+        "id": "d8064dfe-ba24-4439-b745-ba54bb35f783",
+        "display_name": "Sidd Rout",
+        "handle": "sidd",
+        "avatar_url": null,
+        "orb_hue": 214
+      },
+      "kind": "text",
+      "body": "Feeling great today",
+      "snapshot": {},
+      "media_url": null,
+      "visibility": "friends",
+      "league_id": null,
+      "created_at": "2026-07-05T13:05:00+00:00",
+      "reactions": {},
+      "my_reactions": []
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

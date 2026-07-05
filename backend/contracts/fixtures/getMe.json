@@ -10,6 +10,7 @@
       "handle": "sidd",
       "timezone": "UTC",
       "settings": {},
+      "orb_hue": 214,
       "created_at": "2026-07-02T12:17:41.388972+00:00",
       "updated_at": "2026-07-02T12:17:41.660954+00:00"
     },

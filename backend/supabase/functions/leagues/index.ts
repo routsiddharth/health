@@ -69,11 +69,63 @@ app.get('/', async (c) => {
 
   const { data: leagues } = await supabase.from('leagues').select('*').in('id', ids)
   const { data: members } = await supabase
-    .from('league_members').select('league_id').in('league_id', ids)
+    .from('league_members').select('league_id, user_id').in('league_id', ids)
   const counts = new Map<string, number>()
-  for (const m of members ?? []) counts.set(m.league_id, (counts.get(m.league_id) ?? 0) + 1)
+  const memberIdsByLeague = new Map<string, string[]>()
+  for (const m of members ?? []) {
+    counts.set(m.league_id, (counts.get(m.league_id) ?? 0) + 1)
+    const arr = memberIdsByLeague.get(m.league_id) ?? []
+    arr.push(m.user_id)
+    memberIdsByLeague.set(m.league_id, arr)
+  }
 
-  return json((leagues ?? []).map((l) => ({ ...l, member_count: counts.get(l.id) ?? 0 })))
+  // One batched profile fetch across every league's members (§6.6 perf
+  // note) rather than a per-league round trip.
+  const allMemberIds = [...new Set((members ?? []).map((m) => m.user_id))]
+  const { data: profiles } = allMemberIds.length > 0
+    ? await supabase.from('user_public').select('*').in('id', allMemberIds)
+    : { data: [] }
+  const profileById = new Map((profiles ?? []).map((p) => [p.id, p]))
+
+  const enriched = await Promise.all((leagues ?? []).map(async (l) => {
+    const { data: season } = await supabase
+      .from('seasons').select('*').eq('league_id', l.id).eq('status', 'active')
+      .order('starts_at', { ascending: false }).limit(1).maybeSingle()
+
+    let me: { rank: number; delta: number; points: number; lead_or_gap: number } | null = null
+    if (season) {
+      await supabase.rpc('recompute_standings', { p_league_id: l.id, p_season_id: season.id })
+      const { data: rows } = await supabase
+        .from('standings').select('*')
+        .eq('league_id', l.id).eq('season_id', season.id)
+        .order('rank', { ascending: true })
+      const mine = (rows ?? []).find((r) => r.user_id === userId)
+      if (mine) {
+        const leader = (rows ?? [])[0]
+        const runnerUp = (rows ?? [])[1]
+        me = {
+          rank: mine.rank,
+          delta: mine.previous_rank != null ? mine.previous_rank - mine.rank : 0,
+          points: mine.points,
+          lead_or_gap: mine.rank === 1
+            ? mine.points - (runnerUp?.points ?? mine.points)
+            : mine.points - (leader?.points ?? mine.points),
+        }
+      }
+    }
+
+    return {
+      ...l,
+      member_count: counts.get(l.id) ?? 0,
+      member_avatars: (memberIdsByLeague.get(l.id) ?? [])
+        .slice(0, 6)
+        .map((id) => profileById.get(id))
+        .filter((p) => p != null),
+      me,
+    }
+  }))
+
+  return json(enriched)
 })
 
 app.get('/:id', async (c) => {

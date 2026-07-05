@@ -8,6 +8,17 @@ struct LeagueDTO: Decodable, Sendable {
     var name: String
     var type: String
     var memberCount: Int?
+    /// Stage 1 additions (arena-pulse-plan.md §6.2) — `nil` on older cached
+    /// shapes, not just absent-by-design.
+    var memberAvatars: [UserPublicDTO]?
+    var me: LeagueMeDTO?
+}
+
+struct LeagueMeDTO: Decodable, Sendable {
+    var rank: Int
+    var delta: Int
+    var points: Int
+    var leadOrGap: Int
 }
 
 /// `GET /leagues/{id}/standings` response.

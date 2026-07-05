@@ -27,6 +27,9 @@ app.get('/', async (c) => {
   return json((edges ?? []).map((edge) => ({
     id: edge.id,
     status: edge.status,
+    // Which side of a pending edge the caller is on — the People screen's
+    // Requests segment buckets by this (incoming = needs my decision).
+    direction: edge.user_id === userId ? 'outgoing' : 'incoming',
     since: edge.created_at,
     friend: byId.get(edge.user_id === userId ? edge.friend_id : edge.user_id) ?? null,
   })))
@@ -52,6 +55,42 @@ app.post('/', async (c) => {
     .single()
   if (error) return errorResponse(400, 'request_failed', error.message)
   return json(data, 201)
+})
+
+// §6.2: only the recipient (friend_id) of a still-pending request may
+// accept/decline it — today only invite-redeem reaches 'accepted'; this
+// fills the gap for direct friend requests raised via People·Find.
+app.post('/:id/accept', async (c) => {
+  const userId = await getAuthedUserId(c.req.raw)
+  if (!userId) return unauthorized()
+  const supabase = createUserClient(c.req.raw)
+
+  const { data: edge } = await supabase.from('friends').select('*').eq('id', c.req.param('id')).maybeSingle()
+  if (!edge) return errorResponse(404, 'not_found', 'No such friend request.')
+  if (edge.status !== 'pending' || edge.friend_id !== userId) {
+    return errorResponse(409, 'invalid_transition', 'Only the recipient of a pending request can accept it.')
+  }
+
+  const { data, error } = await supabase
+    .from('friends').update({ status: 'accepted' }).eq('id', edge.id).select('*').single()
+  if (error) return errorResponse(400, 'update_failed', error.message)
+  return json(data)
+})
+
+app.post('/:id/decline', async (c) => {
+  const userId = await getAuthedUserId(c.req.raw)
+  if (!userId) return unauthorized()
+  const supabase = createUserClient(c.req.raw)
+
+  const { data: edge } = await supabase.from('friends').select('*').eq('id', c.req.param('id')).maybeSingle()
+  if (!edge) return errorResponse(404, 'not_found', 'No such friend request.')
+  if (edge.status !== 'pending' || edge.friend_id !== userId) {
+    return errorResponse(409, 'invalid_transition', 'Only the recipient of a pending request can decline it.')
+  }
+
+  const { error } = await supabase.from('friends').delete().eq('id', edge.id)
+  if (error) return errorResponse(400, 'delete_failed', error.message)
+  return new Response(null, { status: 204 })
 })
 
 app.post('/:id/block', async (c) => {

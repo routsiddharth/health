@@ -102,6 +102,7 @@ paths:
                     handle: sidd
                     timezone: UTC
                     settings: {}
+                    orb_hue: 214
                     created_at: '2026-07-02T12:17:41.388972+00:00'
                     updated_at: '2026-07-02T12:17:41.660954+00:00'
         '401':
@@ -154,7 +155,12 @@ paths:
   /connections:
     get:
       operationId: listConnections
-      summary: The caller's source connections.
+      summary: >-
+        The caller's source connections, annotated with `counts_toward_score`.
+        Only apple_health and screen_time are score-eligible for now (see
+        docs/data-source-and-scoring-plan.md §2) — WHOOP and other providers
+        may still be connected for timeline/debug data but do not feed
+        baselines, Aura, matchups, standings, or trophies.
       responses:
         '200':
           description: OK.
@@ -172,6 +178,7 @@ paths:
                       status: connected
                       connected_at: '2026-07-02T12:00:00+00:00'
                       last_synced_at: null
+                      counts_toward_score: true
                       created_at: '2026-07-02T12:00:00+00:00'
                       updated_at: '2026-07-02T12:00:00+00:00'
         '401':
@@ -221,7 +228,14 @@ paths:
   /connections/whoop/oauth/start:
     get:
       operationId: startWhoopOAuth
-      summary: Begin the WHOOP connect flow — redirects to WHOOP's authorize endpoint. Not JSON — the client opens this in a browser/ASWebAuthenticationSession.
+      deprecated: true
+      summary: >-
+        Begin the WHOOP connect flow — redirects to WHOOP's authorize
+        endpoint. Not JSON — the client opens this in a browser/ASWebAuthenticationSession.
+        Deprecated for scoring: WHOOP is no longer a score-eligible source
+        (docs/data-source-and-scoring-plan.md §2); kept as timeline/debug
+        data only pending a product decision on whether to hide it from app
+        flows entirely.
       responses:
         '302':
           description: Redirect to WHOOP.
@@ -234,7 +248,13 @@ paths:
   /connections/whoop/oauth/callback:
     get:
       operationId: whoopOAuthCallback
-      summary: WHOOP redirects here after consent. No Supabase session on this request — the signed state param (from /oauth/start) carries the user id. Returns JSON today; a production deploy should redirect to an app deep link instead (see backend README).
+      deprecated: true
+      summary: >-
+        WHOOP redirects here after consent. No Supabase session on this
+        request — the signed state param (from /oauth/start) carries the
+        user id. Returns JSON today; a production deploy should redirect to
+        an app deep link instead (see backend README). Deprecated for
+        scoring — see /connections/whoop/oauth/start.
       security: []
       parameters:
         - name: code
@@ -275,7 +295,12 @@ paths:
   /webhooks/whoop:
     post:
       operationId: whoopWebhook
-      summary: WHOOP incremental-update notification (§5, §10). Unauthenticated — verified via WHOOP's HMAC-SHA256 signature scheme instead.
+      deprecated: true
+      summary: >-
+        WHOOP incremental-update notification (§5, §10). Unauthenticated —
+        verified via WHOOP's HMAC-SHA256 signature scheme instead.
+        Deprecated for scoring — still ingests into health_events for
+        timeline/debug, but WHOOP rows no longer feed baselines/Aura/matchups.
       security: []
       requestBody:
         required: true
@@ -731,6 +756,10 @@ paths:
                   properties:
                     id: { type: string, format: uuid }
                     status: { type: string, enum: [pending, accepted, blocked] }
+                    direction:
+                      type: string
+                      enum: [incoming, outgoing]
+                      description: Which side of a pending edge the caller is on — drives People·Requests bucketing.
                     since: { type: string, format: date-time }
                     friend:
                       oneOf:
@@ -756,6 +785,56 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /friends/{id}/accept:
+    post:
+      operationId: acceptFriend
+      summary: Accept a pending inbound friend request (recipient only).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Now accepted.
+        '404':
+          description: No such friend request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Not pending, or caller is not the recipient.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /friends/{id}/decline:
+    post:
+      operationId: declineFriend
+      summary: Decline (remove) a pending inbound friend request (recipient only).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          description: No such friend request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Not pending, or caller is not the recipient.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /friends/{id}/block:
     post:
       operationId: blockFriend
@@ -773,6 +852,68 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/search:
+    get:
+      operationId: searchUsers
+      summary: >-
+        Handle / display-name prefix search, user_public projection only (no
+        email/phone lookup). Rate-limited; empty q returns [].
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/UserPublic' }
+              examples:
+                default:
+                  value:
+                    - id: 1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b
+                      display_name: Jordan Reyes
+                      handle: jordan
+                      avatar_url: null
+                      orb_hue: 40
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          description: Rate limited.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /rivals/suggested:
+    get:
+      operationId: suggestedRivals
+      summary: >-
+        Candidates for "Challenge a friend" — friends not currently dueling,
+        shared-league members, same score-eligible source, past opponents.
+        Self- and blocked-excluded, capped.
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [user, reason]
+                  properties:
+                    user: { $ref: '#/components/schemas/UserPublic' }
+                    reason: { type: string, description: 'e.g. "Also on Apple Health", "2 mutual circles", "Beat you last season".' }
+              examples:
+                default:
+                  value:
+                    - user: { id: 1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b, display_name: Jordan Reyes, handle: jordan, avatar_url: null, orb_hue: 40 }
+                      reason: 2 mutual circles
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -802,8 +943,8 @@ paths:
                       ends_at: '2026-07-07T12:00:00+00:00'
                       categories: [sleep, activity, recovery, diet, screen]
                       winner_id: null
-                      a: { id: d8064dfe-ba24-4439-b745-ba54bb35f783, display_name: Sidd Rout, handle: sidd, avatar_url: null }
-                      b: { id: 1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b, display_name: Jordan Reyes, handle: jordan, avatar_url: null }
+                      a: { id: d8064dfe-ba24-4439-b745-ba54bb35f783, display_name: Sidd Rout, handle: sidd, avatar_url: null, orb_hue: 214 }
+                      b: { id: 1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b, display_name: Jordan Reyes, handle: jordan, avatar_url: null, orb_hue: 40 }
                       totals: { a: 412, b: 389 }
                       today:
                         - { category: sleep, a: 92, b: 80 }
@@ -811,6 +952,9 @@ paths:
                         - { category: recovery, a: 84, b: 72 }
                         - { category: diet, a: 71, b: 64 }
                         - { category: screen, a: 63, b: 79 }
+                      series:
+                        - { local_date: '2026-06-30', a_cumulative: 82, b_cumulative: 75, gap: 7 }
+                        - { local_date: '2026-07-01', a_cumulative: 168, b_cumulative: 150, gap: 18 }
         '401':
           $ref: '#/components/responses/Unauthorized'
     post:
@@ -960,6 +1104,13 @@ paths:
                       name: Recovery Club
                       type: round_robin
                       member_count: 3
+                      member_avatars:
+                        - id: d8064dfe-ba24-4439-b745-ba54bb35f783
+                          display_name: Sidd Rout
+                          handle: sidd
+                          avatar_url: null
+                          orb_hue: 214
+                      me: { rank: 1, delta: 0, points: 120, lead_or_gap: 15 }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1455,6 +1606,256 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /pulse:
+    get:
+      operationId: listPulse
+      summary: >-
+        Friends + shared-circle feed, fan-out-on-read, keyset-paginated
+        (created_at desc, id desc). Never joins back to health_events —
+        posts are pre-redacted snapshots (§7).
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, maximum: 50 }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/PulsePost' }
+                  next_cursor: { type: [string, 'null'] }
+              examples:
+                default:
+                  value:
+                    items:
+                      - id: 7e2a1c40-0000-4000-8000-000000000001
+                        author: { id: d8064dfe-ba24-4439-b745-ba54bb35f783, display_name: Sidd Rout, handle: sidd, avatar_url: null, orb_hue: 214 }
+                        kind: aura
+                        body: null
+                        snapshot: { score: 847, local_date: '2026-07-05' }
+                        media_url: null
+                        visibility: friends
+                        league_id: null
+                        created_at: '2026-07-05T13:00:00+00:00'
+                        reactions: { fire: 2 }
+                        my_reactions: []
+                    next_cursor: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createPost
+      summary: >-
+        Create a post. For metric kinds (aura/category/duel/trophy/streak)
+        the server builds `snapshot` from the caller's own derived tables —
+        the client cannot supply a score. `text` posts need body or media_url.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [aura, category, duel, trophy, streak, text] }
+                body: { type: string, maxLength: 500 }
+                visibility: { type: string, enum: [friends, circle, public], default: friends }
+                league_id: { type: string, format: uuid, description: Required when visibility=circle. }
+                media_url: { type: string }
+                category: { type: string, description: Required when kind=category. }
+                challenge_id: { type: string, format: uuid, description: Required when kind=duel. }
+                trophy_kind: { type: string, description: Required when kind=trophy. }
+            examples:
+              default:
+                value: { kind: text, body: Feeling great today }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PulsePost' }
+              examples:
+                default:
+                  value:
+                    id: 7e2a1c40-0000-4000-8000-000000000002
+                    author: { id: d8064dfe-ba24-4439-b745-ba54bb35f783, display_name: Sidd Rout, handle: sidd, avatar_url: null, orb_hue: 214 }
+                    kind: text
+                    body: Feeling great today
+                    snapshot: {}
+                    media_url: null
+                    visibility: friends
+                    league_id: null
+                    created_at: '2026-07-05T13:05:00+00:00'
+                    reactions: {}
+                    my_reactions: []
+        '400':
+          description: Invalid kind/visibility, or no underlying score/trophy/streak to share yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: Not a member of the target circle, or not a duel participant.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Rate limited.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /pulse/{id}:
+    get:
+      operationId: getPost
+      summary: One post plus its reactor list, for Post detail.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PulsePost'
+                  - type: object
+                    properties:
+                      reacted_by:
+                        type: array
+                        items:
+                          type: object
+                          required: [user, kind, created_at]
+                          properties:
+                            user: { $ref: '#/components/schemas/UserPublic' }
+                            kind: { type: string }
+                            created_at: { type: string, format: date-time }
+        '404':
+          description: Not found or not visible to you.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      operationId: deletePost
+      summary: Soft-delete your own post.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          description: No such post (or not yours).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /pulse/{id}/reactions:
+    post:
+      operationId: reactToPost
+      summary: React (idempotent via UNIQUE post_id+user_id+kind); enqueues a push to the author.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [fire, clap, muscle, respect, rematch] }
+      responses:
+        '201':
+          description: Reacted (or already had).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PulsePost' }
+        '429':
+          description: Rate limited.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /pulse/{id}/reactions/{kind}:
+    delete:
+      operationId: unreactToPost
+      summary: Remove your reaction of that kind.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: kind
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Un-reacted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PulsePost' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /pulse/{id}/report:
+    post:
+      operationId: reportPost
+      summary: Report a post for moderation review (service_role only reads reports).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, enum: [spam, abuse, privacy, other] }
+      responses:
+        '201':
+          description: Reported.
+        '409':
+          description: Already reported by this caller.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          description: Rate limited.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
 components:
   parameters:
     SourcePathParam:
@@ -1536,6 +1937,7 @@ components:
         handle: { type: string }
         timezone: { type: string }
         settings: { type: object }
+        orb_hue: { type: integer, minimum: 0, maximum: 359, description: "Identity color (0-360), not health data. See docs/data-source-and-scoring-plan.md §3." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -1561,6 +1963,7 @@ components:
         status: { type: string, enum: [connected, revoked, error] }
         connected_at: { type: [string, 'null'], format: date-time }
         last_synced_at: { type: [string, 'null'], format: date-time }
+        counts_toward_score: { type: boolean, description: "true only for apple_health and screen_time — see docs/data-source-and-scoring-plan.md §2." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -1709,6 +2112,31 @@ components:
         display_name: { type: [string, 'null'] }
         handle: { type: [string, 'null'] }
         avatar_url: { type: [string, 'null'] }
+        orb_hue: { type: integer, minimum: 0, maximum: 359 }
+
+    PulsePost:
+      type: object
+      required: [id, author, kind, visibility, created_at, reactions, my_reactions]
+      properties:
+        id: { type: string, format: uuid }
+        author: { $ref: '#/components/schemas/UserPublic' }
+        kind: { type: string, enum: [aura, category, duel, trophy, streak, text] }
+        body: { type: [string, 'null'] }
+        snapshot:
+          type: object
+          description: Server-assembled, redacted numbers only (§7) — shape depends on kind.
+        media_url: { type: [string, 'null'] }
+        visibility: { type: string, enum: [friends, circle, public] }
+        league_id: { type: [string, 'null'], format: uuid }
+        created_at: { type: string, format: date-time }
+        reactions:
+          type: object
+          additionalProperties: { type: integer }
+          description: 'Counts by kind, e.g. {"fire": 3, "clap": 1}.'
+        my_reactions:
+          type: array
+          items: { type: string }
+          description: Kinds the caller has reacted with.
 
     Invite:
       type: object
@@ -1734,6 +2162,21 @@ components:
         owner_id: { type: string, format: uuid }
         type: { type: string, enum: [round_robin, bracket] }
         member_count: { type: integer }
+        member_avatars:
+          type: array
+          items: { $ref: '#/components/schemas/UserPublic' }
+          description: Up to 6 member profiles, for the Arena·Circles avatar stack.
+        me:
+          description: Null if the active season has no standings row yet.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [rank, delta, points, lead_or_gap]
+              properties:
+                rank: { type: integer }
+                delta: { type: integer, description: "Positive = moved up since the last recompute." }
+                points: { type: integer }
+                lead_or_gap: { type: integer, description: "Positive lead if rank 1, else negative gap to the leader." }
 
     StandingRow:
       type: object
@@ -1765,7 +2208,7 @@ components:
     Challenge:
       type: object
       description: Enriched challenge for duel screens — profiles + precomputed points.
-      required: [id, type, status, starts_at, ends_at, categories, a, b, totals, today]
+      required: [id, type, status, starts_at, ends_at, categories, a, b, totals, today, series]
       properties:
         id: { type: string, format: uuid }
         type: { type: string, enum: [daily, weekly, monthly] }
@@ -1792,3 +2235,14 @@ components:
               category: { type: string }
               a: { type: integer }
               b: { type: integer }
+        series:
+          type: array
+          description: Cumulative per-scored-day totals for the gap sparkline, oldest first.
+          items:
+            type: object
+            required: [local_date, a_cumulative, b_cumulative, gap]
+            properties:
+              local_date: { type: string, format: date }
+              a_cumulative: { type: integer }
+              b_cumulative: { type: integer }
+              gap: { type: integer }

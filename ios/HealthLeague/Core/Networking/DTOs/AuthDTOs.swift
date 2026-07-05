@@ -35,6 +35,8 @@ struct UserDTO: Decodable, Sendable {
     var handle: String
     var timezone: String
     var settings: JSONValue?
+    /// Identity color (0–360) — not health data. Drives `Orb` everywhere.
+    var orbHue: Double?
     var createdAt: String
     var updatedAt: String
 }

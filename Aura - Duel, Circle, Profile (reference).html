@@ -72,7 +72,8 @@
   .seg a{flex:1;text-align:center;font-size:12.5px;font-weight:700;color:var(--mut);padding:9px;border-radius:10px}
   .seg a.on{background:var(--card);color:var(--ink);box-shadow:0 2px 6px -3px rgba(0,0,0,.25)}
 
-  .av{border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;flex:none}
+  .av{border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;flex:none;position:relative;overflow:hidden;text-shadow:0 1px 3px rgba(70,45,65,.5);box-shadow:inset 0 -5px 11px rgba(70,45,60,.34), inset 0 4px 9px rgba(255,255,255,.5), 0 6px 14px -6px rgba(110,95,150,.5)}
+  .av::after{content:"";position:absolute;top:11%;left:17%;width:44%;height:34%;border-radius:50%;background:radial-gradient(circle at 42% 40%,rgba(255,255,255,.72),transparent 72%);pointer-events:none}
 
   /* nav (4 tabs) */
   .nav{position:absolute;left:50%;transform:translateX(-50%);bottom:15px;display:flex;gap:3px;background:rgba(251,247,239,.82);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.7);border-radius:24px;padding:6px;box-shadow:0 18px 44px -16px rgba(43,38,34,.42);z-index:20}
@@ -122,7 +123,8 @@
   .cc-top .mv.up{color:var(--sage)}.cc-top .mv.dn{color:#c67d6c}
   .cc-sub{font-size:11px;font-weight:600;color:var(--mut);margin:2px 0 8px}
   .avstack{display:flex}
-  .avstack i{width:22px;height:22px;border-radius:50%;border:2px solid var(--bg);margin-left:-7px;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff}
+  .avstack i{width:22px;height:22px;border-radius:50%;border:2px solid var(--bg);margin-left:-7px;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff;position:relative;overflow:hidden;text-shadow:0 1px 2px rgba(70,45,65,.5);box-shadow:inset 0 -3px 7px rgba(70,45,60,.34), inset 0 2px 5px rgba(255,255,255,.5)}
+  .avstack i::after{content:"";position:absolute;top:12%;left:18%;width:42%;height:32%;border-radius:50%;background:radial-gradient(circle at 42% 40%,rgba(255,255,255,.7),transparent 72%)}
   .avstack i:first-child{margin-left:0}
   .cc-right{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
   .cc-right .sc{font-size:15px;font-weight:800;letter-spacing:-.01em}
@@ -219,7 +221,8 @@
   .trophychip span{font-size:11px;font-weight:600;color:var(--mut)}
   .react2{display:flex;align-items:center;gap:10px;margin-top:14px}
   .pile{display:flex;flex:none}
-  .pile i{width:23px;height:23px;border-radius:50%;border:2px solid var(--bg);margin-left:-8px;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff}
+  .pile i{width:23px;height:23px;border-radius:50%;border:2px solid var(--bg);margin-left:-8px;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff;position:relative;overflow:hidden;text-shadow:0 1px 2px rgba(70,45,65,.5);box-shadow:inset 0 -3px 7px rgba(70,45,60,.34), inset 0 2px 5px rgba(255,255,255,.5)}
+  .pile i::after{content:"";position:absolute;top:12%;left:18%;width:42%;height:32%;border-radius:50%;background:radial-gradient(circle at 42% 40%,rgba(255,255,255,.7),transparent 72%)}
   .pile i:first-child{margin-left:0}
   .react2 .who{font-size:11.5px;font-weight:700;color:var(--mut);line-height:1.3}
   .react2 .who b{color:var(--ink);font-weight:800}
@@ -265,6 +268,122 @@
   .li .ch{flex:none;display:flex;color:var(--mut)}
   .li .ch svg{width:15px;height:15px;display:block}
   .signout{margin-top:12px;text-align:center;font-size:13px;font-weight:800;color:#bd6a52;padding:8px}
+
+  /* ============ ORB IDENTITY SYSTEM (signature) ============ */
+  .orb{border-radius:50%;position:relative;flex:none;box-shadow:0 9px 20px -9px rgba(120,105,160,.55), inset 0 -7px 15px rgba(80,52,66,.3), inset 0 5px 12px rgba(255,255,255,.55)}
+  .orb::before{content:"";position:absolute;top:12%;left:18%;width:40%;height:32%;border-radius:50%;background:radial-gradient(circle at 42% 40%,rgba(255,255,255,.72),transparent 72%);pointer-events:none}
+  .orb .in{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;color:#fff;text-shadow:0 1px 4px rgba(70,50,70,.5)}
+  .orb.o-you{background:radial-gradient(circle at 33% 27%,#f8ddc9,#e2915f 45%,#ce6d45 82%)}
+  .orb.o-slate{background:radial-gradient(circle at 33% 27%,#e6e8f6,#a7aee0 45%,#8b93d6 82%)}
+  .orb.o-sage{background:radial-gradient(circle at 33% 27%,#e2efe5,#9cc0a8 45%,#7fa98a 82%)}
+  .orb.o-gold{background:radial-gradient(circle at 33% 27%,#f8edd4,#efc984 45%,#e5b45c 82%)}
+  .orb.o-rose{background:radial-gradient(circle at 33% 27%,#f4e1eb,#dca8c1 45%,#c58ba8 82%)}
+  .orb.o-aura{background:radial-gradient(circle at 33% 27%,#f6e0cb,#e3aa82 40%,#cf8fa0 68%,#9a8fc9 100%)}
+  .orb.s24{width:24px;height:24px}.orb.s24 .in{font-size:9px}
+  .orb.s34{width:34px;height:34px}.orb.s34 .in{font-size:12px}
+  .orb.s38{width:38px;height:38px}.orb.s38 .in{font-size:13px}
+  .orb.s44{width:44px;height:44px}.orb.s44 .in{font-size:15px}
+  .orb.s54{width:54px;height:54px}.orb.s54 .in{font-size:18px}
+  .orb.s96{width:96px;height:96px}.orb.s96 .in{font-size:31px}
+  .orb.ghost{box-shadow:0 9px 20px -11px rgba(120,105,160,.34), inset 0 -6px 14px rgba(90,80,110,.2), inset 0 5px 12px rgba(255,255,255,.42);opacity:.5}
+  .orb.ghost::before{opacity:.7}
+  .orb.g-slate{background:radial-gradient(circle at 33% 27%,#eef0f8,#c9cee8 60%,#b5bce0)}
+  .orb.g-sage{background:radial-gradient(circle at 33% 27%,#eaf1ec,#c4d7c9 60%,#b0c8b6)}
+  .orb.g-gold{background:radial-gradient(circle at 33% 27%,#f6efdc,#e6d3ac 60%,#dcc79a)}
+
+  /* empty states */
+  .empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:26px 22px 8px}
+  .cluster{position:relative;height:104px;width:150px;margin-bottom:8px}
+  .cluster .orb{position:absolute;top:12px}
+  .cluster .c1{left:6px;transform:scale(.82);z-index:1}
+  .cluster .c2{left:47px;top:0;z-index:3}
+  .cluster .c3{right:6px;transform:scale(.82);z-index:1}
+  .empty h3{font-family:'Cormorant Garamond',serif;font-style:italic;font-weight:600;font-size:30px;line-height:1.02;margin:12px 0 8px}
+  .empty p{font-size:13px;font-weight:600;color:var(--mut);line-height:1.5;margin:0 auto 20px;max-width:230px}
+  .cta-pill{width:100%;background:var(--terra);color:#fff;font-size:14px;font-weight:800;padding:15px;border-radius:15px;text-align:center;box-shadow:0 14px 28px -12px rgba(206,109,69,.55)}
+  .ghost-link{margin-top:13px;font-size:12.5px;font-weight:800;color:var(--mut)}
+  .quiet-note{text-align:center;font-size:12px;font-weight:600;color:var(--mut);padding:18px 10px;border-top:1px solid var(--line2);margin-top:6px}
+
+  /* option cards (circles empty) */
+  .opt{display:flex;align-items:center;gap:13px;border-radius:16px;padding:15px 16px;margin-bottom:11px}
+  .opt.tint{background:rgba(206,109,69,.09);border:1px solid rgba(206,109,69,.28)}
+  .opt.plain{background:var(--card);border:1px solid var(--line)}
+  .opt .oic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;color:#fff;background:var(--terra)}
+  .opt.plain .oic{background:var(--ink)}
+  .opt .oic svg{width:20px;height:20px}
+  .opt .t{flex:1}
+  .opt .t b{font-size:14px;font-weight:800;display:block}
+  .opt .t span{font-size:11.5px;font-weight:600;color:var(--mut)}
+  .codefield{display:flex;gap:8px;margin:2px 0 14px}
+  .codefield .f{flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px;font-weight:800;letter-spacing:.28em;color:var(--mut)}
+  .codefield .go{background:var(--ink);color:#fff;font-size:13px;font-weight:800;padding:0 18px;border-radius:12px;display:grid;place-items:center}
+
+  /* people hub */
+  .search{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:11px 14px;margin-bottom:8px;color:var(--mut)}
+  .search svg{width:16px;height:16px}
+  .search span{font-size:13px;font-weight:600}
+  .prow{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid var(--line2)}
+  .prow .t{flex:1}
+  .prow .t b{font-size:13.5px;font-weight:800;display:block}
+  .prow .t span{font-size:11px;font-weight:600;color:var(--mut)}
+  .prow .t span.live{color:var(--sage);font-weight:800}
+  .pill{font-size:12px;font-weight:800;padding:8px 15px;border-radius:11px;flex:none}
+  .pill.duel{background:rgba(206,109,69,.1);color:var(--terra)}
+  .pill.add{background:var(--terra);color:#fff}
+  .pill.req{background:rgba(43,38,34,.06);color:var(--mut)}
+  .pill.solid{background:var(--terra);color:#fff}
+  .pill.ghostb{background:transparent;border:1px solid var(--line);color:var(--mut)}
+  .twobtn{display:flex;gap:8px;flex:none}
+  .badge-dot{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--terra);color:#fff;font-size:10px;font-weight:800;margin-left:5px}
+  .linkrow{display:flex;align-items:center;gap:10px;background:var(--card);border:1px dashed var(--line);border-radius:13px;padding:12px 14px;margin-top:12px}
+  .linkrow .u{flex:1;font-size:12.5px;font-weight:800;color:var(--ink)}
+  .linkrow .cp{color:var(--terra);font-weight:800;font-size:12px}
+
+  /* compose sheet */
+  .sheet-scr{background:rgba(43,38,34,.28)}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:26px 26px 0 0;padding:10px 20px 22px;box-shadow:0 -18px 44px -18px rgba(43,38,34,.4);max-height:94%;overflow-y:auto;-ms-overflow-style:none;scrollbar-width:none}
+  .sheet::-webkit-scrollbar{display:none}
+  .grabber{width:38px;height:5px;border-radius:3px;background:rgba(43,38,34,.16);margin:2px auto 12px}
+  .sheet-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .sheet-h .tt{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:23px;font-weight:600}
+  .sheet-h .post-btn{background:var(--terra);color:#fff;font-size:13px;font-weight:800;padding:9px 17px;border-radius:12px}
+  .authorrow{display:flex;align-items:center;gap:11px;margin-bottom:18px}
+  .authorrow .t{font-size:13.5px;font-weight:800}
+  .authorrow .aud{font-size:11.5px;font-weight:700;color:var(--terra)}
+  .pickgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+  .pick{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px;display:flex;align-items:center;gap:10px;position:relative;min-width:0}
+  .pick.on{border-color:var(--terra);box-shadow:0 0 0 1.5px var(--terra)}
+  .pick .t{min-width:0}
+  .pick .t b{font-size:12px;font-weight:800;display:block;line-height:1.15}
+  .pick .t span{font-size:16px;font-weight:800;letter-spacing:-.02em}
+  .pick .chk{position:absolute;top:9px;right:9px;width:17px;height:17px;border-radius:50%;background:var(--terra);display:grid;place-items:center}
+  .pick .chk svg{width:11px;height:11px;stroke:#fff}
+  .capfield{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px;font-size:13px;font-weight:600;color:var(--mut);min-height:56px;margin-bottom:12px}
+  .attach{display:flex;align-items:center;gap:10px;margin-bottom:20px}
+  .attach .tile{width:50px;height:50px;border-radius:13px;border:1.5px dashed var(--line);display:grid;place-items:center;color:var(--mut)}
+  .attach .tile svg{width:20px;height:20px}
+  .attach .lab{font-size:11.5px;font-weight:700;color:var(--mut)}
+  .prev-lab{font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin-bottom:10px}
+  .prev{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+  .priv{display:flex;align-items:center;gap:7px;justify-content:center;font-size:11px;font-weight:700;color:var(--mut);margin-top:16px}
+  .priv svg{width:13px;height:13px}
+
+  /* post detail */
+  .pd-metric{text-align:center;padding:8px 0 4px}
+  .pd-metric .v{font-family:'Cormorant Garamond',serif;font-weight:600;font-size:78px;line-height:.85;letter-spacing:-.01em}
+  .pd-metric .l{font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin-top:8px}
+  .pd-body{font-size:15px;font-weight:600;line-height:1.5;text-align:center;color:var(--ink);margin:16px 0 4px}
+  .rbar{display:flex;gap:10px;justify-content:center;padding:16px 0;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);margin:18px 0}
+  .rbar .b{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:800;padding:10px 16px;border-radius:22px;background:rgba(43,38,34,.05)}
+  .rbar .b.on{background:rgba(206,109,69,.13);color:var(--terra)}
+  .rby-lab{font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin-bottom:6px}
+  .rby{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line2)}
+  .rby .t{flex:1;font-size:13.5px;font-weight:800}
+  .rby .em{font-size:17px}
+  .ctx-cta{display:flex;align-items:center;gap:12px;background:var(--ink);border-radius:16px;padding:14px 16px;margin-top:16px}
+  .ctx-cta .t{flex:1;color:#fff;font-size:13.5px;font-weight:800}
+  .ctx-cta .ar{width:30px;height:30px;border-radius:50%;background:var(--terra);display:grid;place-items:center;color:#fff;flex:none}
+  .ctx-cta .ar svg{width:16px;height:16px}
 
   .footnote{text-align:center;margin-top:52px;font-size:12.5px;font-weight:600;color:#6f6659;line-height:1.7}
   .footnote code{background:var(--card);border:1px solid var(--line);padding:2px 8px;border-radius:6px;font-size:11.5px}
@@ -629,9 +748,265 @@
       </div></div>
     </div>
 
+    <div class="grp-title">Growth &amp; social — orb identity system</div>
+
+    <!-- PULSE EMPTY -->
+    <div class="item">
+      <div class="cap">Pulse · empty state<span class="sub">the quiet feed that sells inviting</span></div>
+      <div class="phone"><div class="island"></div><div class="screen">
+        <div class="sb"><span>9:41</span><span class="r"><svg viewBox="0 0 24 12" fill="currentColor"><rect x="0" y="3" width="4" height="6" rx="1"/><rect x="6" y="1" width="4" height="8" rx="1"/><rect x="12" y="0" width="4" height="9" rx="1"/><rect x="19" y="0" width="4" height="9" rx="1.5" fill="none" stroke="currentColor"/></svg></span></div>
+        <div class="body"><div class="cnt">
+          <div class="head-blk"><div class="kick">Today · your people</div><div class="title serif">Pulse</div></div>
+          <div class="composer">
+            <span class="orb s38 o-you"><span class="in">M</span></span>
+            <span class="ph">Share a win, Maya…</span>
+            <span class="cam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8l2-3h12l2 3"/><rect x="3" y="8" width="18" height="12" rx="3"/><circle cx="12" cy="14" r="3.4"/></svg></span>
+          </div>
+          <div class="empty">
+            <div class="cluster">
+              <span class="orb s54 ghost g-slate c1"></span>
+              <span class="orb s54 ghost g-sage c2"></span>
+              <span class="orb s54 ghost g-gold c3"></span>
+            </div>
+            <h3>Your circle's quiet.</h3>
+            <p>Add a rival or two — their wins, streaks, and duels land here.</p>
+            <div class="cta-pill">Find people →</div>
+            <div class="ghost-link">Share your invite link</div>
+          </div>
+        </div></div>
+        <div class="nav">
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+          <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19 10l-5.1 1.4L12 17l-1.9-5.6L5 10l5.1-1.4z"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- ARENA DUELS FIRST-TIME -->
+    <div class="item">
+      <div class="cap">Arena · Duels · first duel<span class="sub">challenge promoted, rivals as orbs</span></div>
+      <div class="phone"><div class="island"></div><div class="screen">
+        <div class="sb"><span>9:41</span><span class="r"><svg viewBox="0 0 24 12" fill="currentColor"><rect x="0" y="3" width="4" height="6" rx="1"/><rect x="6" y="1" width="4" height="8" rx="1"/><rect x="12" y="0" width="4" height="9" rx="1"/><rect x="19" y="0" width="4" height="9" rx="1.5" fill="none" stroke="currentColor"/></svg></span></div>
+        <div class="body"><div class="cnt">
+          <div class="head-blk"><div class="kick">Recovery season · week 14</div><div class="title serif">Arena</div></div>
+          <div class="seg"><a class="on">Duels</a><a>Circles</a></div>
+          <div class="challenge">
+            <div class="t"><b>Challenge a friend</b><span>A 1v1 beats any leaderboard invite</span></div>
+            <div class="plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+          </div>
+          <div class="sublab">Suggested rivals</div>
+          <div class="riv"><span class="orb s38 o-slate"><span class="in">A</span></span><div class="t"><b>Alex Rivera</b><span>Also on Apple Health</span></div><span class="pill duel">Duel</span></div>
+          <div class="riv"><span class="orb s38 o-sage"><span class="in">P</span></span><div class="t"><b>Priya N.</b><span>2 mutual circles</span></div><span class="pill duel">Duel</span></div>
+          <div class="riv"><span class="orb s38 o-gold"><span class="in">D</span></span><div class="t"><b>Deni K.</b><span>Beat you last season</span></div><span class="pill duel">Duel</span></div>
+          <div class="riv" style="border-bottom:none"><span class="orb s38 o-rose"><span class="in">R</span></span><div class="t"><b>Remy F.</b><span>New to Aura</span></div><span class="pill duel">Duel</span></div>
+          <div class="quiet-note">Pride-only · best of 7 days across 5 dimensions</div>
+        </div></div>
+        <div class="nav">
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+          <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19 10l-5.1 1.4L12 17l-1.9-5.6L5 10l5.1-1.4z"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- ARENA CIRCLES EMPTY -->
+    <div class="item">
+      <div class="cap">Arena · Circles · empty<span class="sub">start or join your first circle</span></div>
+      <div class="phone"><div class="island"></div><div class="screen">
+        <div class="sb"><span>9:41</span><span class="r"><svg viewBox="0 0 24 12" fill="currentColor"><rect x="0" y="3" width="4" height="6" rx="1"/><rect x="6" y="1" width="4" height="8" rx="1"/><rect x="12" y="0" width="4" height="9" rx="1"/><rect x="19" y="0" width="4" height="9" rx="1.5" fill="none" stroke="currentColor"/></svg></span></div>
+        <div class="body"><div class="cnt">
+          <div class="head-blk"><div class="kick">Recovery season · week 14</div><div class="title serif">Arena</div></div>
+          <div class="seg"><a>Duels</a><a class="on">Circles</a></div>
+          <div class="empty" style="padding-bottom:18px">
+            <div class="cluster">
+              <span class="orb s54 ghost g-gold c1"></span>
+              <span class="orb s54 ghost g-slate c2"></span>
+              <span class="orb s54 ghost g-sage c3"></span>
+            </div>
+            <h3>No circles yet.</h3>
+            <p>A circle is your weekly board — friends, family, or your gym.</p>
+          </div>
+          <div class="opt tint">
+            <div class="oic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+            <div class="t"><b>Start a circle</b><span>Invite up to 8 people</span></div>
+            <span class="cc-right go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+          </div>
+          <div class="opt plain" style="margin-bottom:8px">
+            <div class="oic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+            <div class="t"><b>Join with a code</b><span>From a friend's invite</span></div>
+          </div>
+          <div class="codefield"><div class="f">· · · · · ·</div><div class="go">Join</div></div>
+          <div class="sublab">Among your friends</div>
+          <div class="prow" style="border-bottom:none"><div class="avstack" style="width:52px"><i class="orb" style="background:radial-gradient(circle at 33% 27%,#e6e8f6,#8b93d6 82%)"></i><i class="orb" style="background:radial-gradient(circle at 33% 27%,#e2efe5,#7fa98a 82%)"></i><i class="orb" style="background:radial-gradient(circle at 33% 27%,#f8edd4,#e5b45c 82%)"></i></div><div class="t"><b>Recovery Club</b><span>4 friends already in</span></div><span class="pill duel">Join</span></div>
+        </div></div>
+        <div class="nav">
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+          <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19 10l-5.1 1.4L12 17l-1.9-5.6L5 10l5.1-1.4z"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- PEOPLE · FRIENDS -->
+    <div class="item">
+      <div class="cap">People · Friends<span class="sub">pushed hub · everyone is an orb</span></div>
+      <div class="phone"><div class="island"></div><div class="screen">
+        <div class="sb"><span>9:41</span><span class="r"><svg viewBox="0 0 24 12" fill="currentColor"><rect x="0" y="3" width="4" height="6" rx="1"/><rect x="6" y="1" width="4" height="8" rx="1"/><rect x="12" y="0" width="4" height="9" rx="1"/><rect x="19" y="0" width="4" height="9" rx="1.5" fill="none" stroke="currentColor"/></svg></span></div>
+        <div class="body"><div class="cnt">
+          <div class="topbar">
+            <div class="tb-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+            <div class="tt">People</div><div class="sp"></div>
+            <div class="tb-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+          </div>
+          <div class="seg"><a class="on">Friends</a><a>Requests</a><a>Find</a></div>
+          <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3-3"/></svg><span>Search your people</span></div>
+          <div class="prow"><span class="orb s38 o-slate"><span class="in">J</span></span><div class="t"><b>Jordan</b><span class="live">● Dueling now · you +35</span></div><span class="pill duel">Open</span></div>
+          <div class="prow"><span class="orb s38 o-sage"><span class="in">E</span></span><div class="t"><b>Elena</b><span>12-day streak</span></div><span class="pill duel">Duel</span></div>
+          <div class="prow"><span class="orb s38 o-sage"><span class="in">K</span></span><div class="t"><b>Mika</b><span>In Recovery Club</span></div><span class="pill duel">Duel</span></div>
+          <div class="prow"><span class="orb s38 o-rose"><span class="in">S</span></span><div class="t"><b>Sara</b><span>Rest day</span></div><span class="pill duel">Duel</span></div>
+          <div class="prow" style="border-bottom:none"><span class="orb s38 o-gold"><span class="in">T</span></span><div class="t"><b>Theo</b><span>New this week</span></div><span class="pill duel">Duel</span></div>
+        </div></div>
+        <div class="nav">
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+          <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19 10l-5.1 1.4L12 17l-1.9-5.6L5 10l5.1-1.4z"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- PEOPLE · REQUESTS -->
+    <div class="item">
+      <div class="cap">People · Requests<span class="sub">incoming + pending · drives the badge</span></div>
+      <div class="phone"><div class="island"></div><div class="screen">
+        <div class="sb"><span>9:41</span><span class="r"><svg viewBox="0 0 24 12" fill="currentColor"><rect x="0" y="3" width="4" height="6" rx="1"/><rect x="6" y="1" width="4" height="8" rx="1"/><rect x="12" y="0" width="4" height="9" rx="1"/><rect x="19" y="0" width="4" height="9" rx="1.5" fill="none" stroke="currentColor"/></svg></span></div>
+        <div class="body"><div class="cnt">
+          <div class="topbar">
+            <div class="tb-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+            <div class="tt">People</div><div class="sp"></div>
+            <div class="tb-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+          </div>
+          <div class="seg"><a>Friends</a><a class="on">Requests<span class="badge-dot">2</span></a><a>Find</a></div>
+          <div class="sublab">Incoming</div>
+          <div class="prow"><span class="orb s38 o-rose"><span class="in">N</span></span><div class="t"><b>Nadia K.</b><span>Wants to duel you</span></div><div class="twobtn"><span class="pill solid">Accept</span><span class="pill ghostb">✕</span></div></div>
+          <div class="prow" style="border-bottom:none"><span class="orb s38 o-slate"><span class="in">L</span></span><div class="t"><b>Leo M.</b><span>2 mutual friends</span></div><div class="twobtn"><span class="pill solid">Accept</span><span class="pill ghostb">✕</span></div></div>
+          <div class="sublab">Outgoing</div>
+          <div class="prow"><span class="orb s38 o-gold"><span class="in">C</span></span><div class="t"><b>Cam R.</b><span>Sent yesterday</span></div><span class="pill req">Pending</span></div>
+          <div class="prow" style="border-bottom:none"><span class="orb s38 o-sage"><span class="in">O</span></span><div class="t"><b>Omar S.</b><span>Not on Aura yet</span></div><span class="pill req">Invited</span></div>
+        </div></div>
+        <div class="nav">
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+          <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19 10l-5.1 1.4L12 17l-1.9-5.6L5 10l5.1-1.4z"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- PEOPLE · FIND -->
+    <div class="item">
+      <div class="cap">People · Find<span class="sub">the growth surface · add, contacts, link</span></div>
+      <div class="phone"><div class="island"></div><div class="screen">
+        <div class="sb"><span>9:41</span><span class="r"><svg viewBox="0 0 24 12" fill="currentColor"><rect x="0" y="3" width="4" height="6" rx="1"/><rect x="6" y="1" width="4" height="8" rx="1"/><rect x="12" y="0" width="4" height="9" rx="1"/><rect x="19" y="0" width="4" height="9" rx="1.5" fill="none" stroke="currentColor"/></svg></span></div>
+        <div class="body"><div class="cnt">
+          <div class="topbar">
+            <div class="tb-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+            <div class="tt">People</div><div class="sp"></div>
+            <div class="tb-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+          </div>
+          <div class="seg"><a>Friends</a><a>Requests</a><a class="on">Find</a></div>
+          <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3-3"/></svg><span>Search by name or handle</span></div>
+          <div class="sublab">Suggested rivals</div>
+          <div class="prow"><span class="orb s38 o-slate"><span class="in">A</span></span><div class="t"><b>Alex Rivera</b><span>Also on Apple Health</span></div><span class="pill add">Add</span></div>
+          <div class="prow"><span class="orb s38 o-sage"><span class="in">P</span></span><div class="t"><b>Priya N.</b><span>2 mutual circles</span></div><span class="pill req">Requested</span></div>
+          <div class="prow" style="border-bottom:none"><span class="orb s38 o-gold"><span class="in">D</span></span><div class="t"><b>Deni K.</b><span>Beat you last season</span></div><span class="pill add">Add</span></div>
+          <div class="foot-row" style="border-top:1px solid var(--line2);margin-top:8px">
+            <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 4v3M17 4v3M4 11h16v9H4z"/></svg></div>
+            <div class="t"><b>Invite from contacts</b><span>Find friends already here</span></div>
+            <span class="ch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+          </div>
+          <div class="linkrow"><span class="u">aura.app/m/maya-4f2</span><span class="cp">Copy link</span></div>
+        </div></div>
+        <div class="nav">
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+          <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19 10l-5.1 1.4L12 17l-1.9-5.6L5 10l5.1-1.4z"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- COMPOSE SHEET -->
+    <div class="item">
+      <div class="cap">Compose a moment<span class="sub">pick a real snapshot — can't be forged</span></div>
+      <div class="phone"><div class="island"></div><div class="screen sheet-scr">
+        <div class="sb"><span>9:41</span><span class="r"><svg viewBox="0 0 24 12" fill="currentColor"><rect x="0" y="3" width="4" height="6" rx="1"/><rect x="6" y="1" width="4" height="8" rx="1"/><rect x="12" y="0" width="4" height="9" rx="1"/><rect x="19" y="0" width="4" height="9" rx="1.5" fill="none" stroke="currentColor"/></svg></span></div>
+        <div class="body" style="overflow:hidden">
+          <div class="sheet">
+            <div class="grabber"></div>
+            <div class="sheet-h"><span class="tt">New moment</span><span class="post-btn">Post</span></div>
+            <div class="authorrow"><span class="orb s44 o-you"><span class="in">M</span></span><div><div class="t">Maya</div><div class="aud">to Recovery Club ▾</div></div></div>
+            <div class="prev-lab" style="margin-bottom:9px">Pick a moment</div>
+            <div class="pickgrid">
+              <div class="pick on"><span class="orb s38 o-aura"><span class="in">847</span></span><div class="t"><b>Aura</b><span>847</span></div><div class="chk"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div></div>
+              <div class="pick"><span class="orb s38 o-slate"><span class="in">94</span></span><div class="t"><b>Recovery</b><span>94</span></div></div>
+              <div class="pick"><span class="orb s38 o-slate"><span class="in">92</span></span><div class="t"><b>Sleep</b><span>92</span></div></div>
+              <div class="pick"><span class="orb s38 o-gold"><span class="in">🔥</span></span><div class="t"><b>Streak</b><span>12 days</span></div></div>
+            </div>
+            <div class="capfield">Say something… (optional)</div>
+            <div class="attach"><div class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></div><span class="lab">Add a shareable image (optional)</span></div>
+            <div class="prev-lab">Preview</div>
+            <div class="prev">
+              <div class="post-h" style="margin-bottom:10px"><span class="orb s34 o-you"><span class="in">M</span></span><b>You</b><span class="tm">· now</span></div>
+              <div class="post-row"><div class="post-b">New personal best today.</div><div class="metric"><div class="m-n serif" style="color:var(--terra)">847</div><div class="m-l">aura</div></div></div>
+            </div>
+            <div class="priv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 5-3 7-7 9-4-2-7-4-7-9V6z"/></svg>Only scores are shared — never your raw data</div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- POST DETAIL -->
+    <div class="item">
+      <div class="cap">Post detail<span class="sub">deep-link target · reactions surface</span></div>
+      <div class="phone"><div class="island"></div><div class="screen">
+        <div class="sb"><span>9:41</span><span class="r"><svg viewBox="0 0 24 12" fill="currentColor"><rect x="0" y="3" width="4" height="6" rx="1"/><rect x="6" y="1" width="4" height="8" rx="1"/><rect x="12" y="0" width="4" height="9" rx="1"/><rect x="19" y="0" width="4" height="9" rx="1.5" fill="none" stroke="currentColor"/></svg></span></div>
+        <div class="body"><div class="cnt">
+          <div class="topbar">
+            <div class="tb-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+            <div class="tt">Elena's moment</div><div class="sp"></div>
+            <div class="tb-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg></div>
+          </div>
+          <div class="post-h" style="justify-content:center;gap:11px;margin:6px 0 4px"><span class="orb s44 o-sage"><span class="in">E</span></span><div style="text-align:left"><b style="font-size:15px">Elena</b><div class="tm" style="margin:0;font-size:11px">Recovery Club · 2h ago</div></div></div>
+          <div class="pd-metric"><div class="v" style="color:var(--slate)">94</div><div class="l">recovery · 3-week high</div></div>
+          <svg viewBox="0 0 300 46" width="100%" height="46" preserveAspectRatio="none" style="margin-top:14px">
+            <line x1="0" y1="38" x2="300" y2="38" stroke="rgba(43,38,34,.14)" stroke-width="1" stroke-dasharray="3 4"/>
+            <polyline points="0,34 50,37 100,26 150,30 200,18 250,22 300,7" fill="none" stroke="#8B93D6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="300" cy="7" r="4.5" fill="#8B93D6"/>
+          </svg>
+          <div class="pd-body">“Best recovery in three weeks — finally back after a rough stretch.”</div>
+          <div class="rbar"><span class="b on">🔥 12</span><span class="b">👏 4</span><span class="b">😤 1</span></div>
+          <div class="rby-lab">Reacted by</div>
+          <div class="rby"><span class="orb s34 o-you"><span class="in">M</span></span><span class="t">You</span><span class="em">🔥</span></div>
+          <div class="rby"><span class="orb s34 o-sage"><span class="in">K</span></span><span class="t">Mika</span><span class="em">👏</span></div>
+          <div class="rby" style="border-bottom:none"><span class="orb s34 o-slate"><span class="in">J</span></span><span class="t">Jordan</span><span class="em">🔥</span></div>
+          <div class="ctx-cta"><div class="t">You're both in Recovery Club</div><div class="ar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div></div>
+        </div></div>
+        <div class="nav">
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v4M8 21h8"/></svg></a>
+          <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6L19 10l-5.1 1.4L12 17l-1.9-5.6L5 10l5.1-1.4z"/></svg></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+        </div>
+      </div></div>
+    </div>
+
   </div>
 
-  <p class="footnote">Standalone reference — drop into Claude Code.<br>Screens: <code>arena-duels</code> · <code>arena-circles</code> · <code>circle</code> · <code>duel</code> · <code>pulse</code> · <code>you</code>. Tokens &amp; type declared in <code>:root</code>. Phone bodies scroll; nothing is clipped.</p>
+  <p class="footnote">Standalone reference — drop into Claude Code.<br>Screens: <code>arena-duels</code> · <code>arena-circles</code> · <code>circle</code> · <code>duel</code> · <code>pulse</code> · <code>you</code> · <code>pulse-empty</code> · <code>duels-empty</code> · <code>circles-empty</code> · <code>people-friends</code> · <code>people-requests</code> · <code>people-find</code> · <code>compose</code> · <code>post</code>. Every person renders as their aura <b>orb</b> — the app's identity primitive. Tokens &amp; type declared in <code>:root</code>. Phone bodies scroll; nothing is clipped.</p>
 
 </div>
 </body>

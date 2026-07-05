@@ -8,6 +8,7 @@ struct UserPublicDTO: Decodable, Sendable {
     var displayName: String?
     var handle: String?
     var avatarUrl: String?
+    var orbHue: Double?
 }
 
 /// Enriched challenge — GET /challenges, GET /challenges/{id}.
@@ -24,6 +25,15 @@ struct ChallengeDTO: Decodable, Sendable {
     var totals: ChallengeTotalsDTO
     /// Latest scored day's per-category points for both sides.
     var today: [CategoryDuelDTO]
+    /// Cumulative per-day totals for the gap sparkline (Stage 1).
+    var series: [ChallengeSeriesPointDTO]?
+}
+
+struct ChallengeSeriesPointDTO: Decodable, Sendable {
+    var localDate: String
+    var aCumulative: Int
+    var bCumulative: Int
+    var gap: Int
 }
 
 struct ChallengeTotalsDTO: Decodable, Sendable {
@@ -56,4 +66,22 @@ struct InvitePreviewDTO: Decodable, Sendable {
     var inviter: UserPublicDTO
     var expiresAt: String
     var redeemed: Bool
+}
+
+// MARK: - People (Stage 1: friends, requests, suggestions)
+
+/// `GET /friends` row.
+struct FriendRowDTO: Decodable, Sendable {
+    var id: UUID
+    var status: String
+    /// Which side of a pending edge the caller is on.
+    var direction: String?
+    var since: String
+    var friend: UserPublicDTO?
+}
+
+/// `GET /rivals/suggested` row.
+struct SuggestedRivalDTO: Decodable, Sendable {
+    var user: UserPublicDTO
+    var reason: String
 }

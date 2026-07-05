@@ -63,6 +63,26 @@ async function enrich(supabase: SupabaseClient, challenge: ChallengeRow) {
     }
   })
 
+  // Gap sparkline (§6.2): cumulative totals per scored day, oldest first.
+  // Derived straight from matchup_scores — never re-scans raw health data.
+  const days = [...new Set(rows.map((r) => r.local_date))].sort()
+  let aCumulative = 0
+  let bCumulative = 0
+  const series = days.map((localDate) => {
+    aCumulative += rows
+      .filter((r) => r.local_date === localDate && r.user_id === challenge.a_user_id)
+      .reduce((sum, r) => sum + r.points, 0)
+    bCumulative += rows
+      .filter((r) => r.local_date === localDate && r.user_id === challenge.b_user_id)
+      .reduce((sum, r) => sum + r.points, 0)
+    return {
+      local_date: localDate,
+      a_cumulative: aCumulative,
+      b_cumulative: bCumulative,
+      gap: aCumulative - bCumulative,
+    }
+  })
+
   return {
     id: challenge.id,
     type: challenge.type,
@@ -75,6 +95,7 @@ async function enrich(supabase: SupabaseClient, challenge: ChallengeRow) {
     b: byId.get(challenge.b_user_id) ?? { id: challenge.b_user_id },
     totals: { a: totalFor(challenge.a_user_id), b: totalFor(challenge.b_user_id) },
     today,
+    series,
   }
 }
 

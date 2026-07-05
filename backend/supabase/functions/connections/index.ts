@@ -12,6 +12,10 @@ const app = new Hono().basePath('/connections')
 
 const TOKENLESS_SOURCES = new Set(['apple_health', 'manual', 'screen_time'])
 
+// D0 (data-source-and-scoring-plan §2): only these sources feed competitive
+// scoring. Everything else may still show up on the timeline/Connect list.
+const SCORE_ELIGIBLE_SOURCES = new Set(['apple_health', 'screen_time'])
+
 app.get('/', async (c) => {
   const userId = await getAuthedUserId(c.req.raw)
   if (!userId) return unauthorized()
@@ -19,7 +23,10 @@ app.get('/', async (c) => {
   const supabase = createUserClient(c.req.raw)
   const { data, error } = await supabase.from('source_connections').select('*').eq('user_id', userId)
   if (error) return errorResponse(400, 'query_failed', error.message)
-  return json(data)
+  return json((data ?? []).map((row) => ({
+    ...row,
+    counts_toward_score: SCORE_ELIGIBLE_SOURCES.has(row.source),
+  })))
 })
 
 app.get('/whoop/oauth/start', async (c) => {

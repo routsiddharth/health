@@ -49,6 +49,8 @@ check "GET /me unauthenticated -> 401" "$UNAUTH_STATUS" "401"
 GET_STATUS=$(curl -sS -o /tmp/me_get.json -w "%{http_code}" "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN")
 check "GET /me authenticated -> 200" "$GET_STATUS" "200"
 check "GET /me returns correct id" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/me_get.json')).id)")" "$USER_ID"
+ORB_HUE=$(node -e "const h=JSON.parse(require('fs').readFileSync('/tmp/me_get.json')).orb_hue; console.log(Number.isInteger(h) && h>=0 && h<360)")
+check "GET /me returns an orb_hue in [0,360)" "$ORB_HUE" "true"
 
 NEW_HANDLE="sidd_$$"
 PATCH_STATUS=$(curl -sS -o /tmp/me_patch.json -w "%{http_code}" -X PATCH "$API_URL/functions/v1/me" \
@@ -75,8 +77,9 @@ CONNECTION_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp
 CONN_OAUTH_STATUS=$(auth -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/connections/whoop")
 check "POST /connections/whoop (no adapter yet) -> 400" "$CONN_OAUTH_STATUS" "400"
 
-LIST_CONN=$(auth -s "$API_URL/functions/v1/connections" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).length))")
-check "GET /connections lists 1 connection" "$LIST_CONN" "1"
+LIST_CONN_JSON=$(auth -s "$API_URL/functions/v1/connections")
+check "GET /connections lists 1 connection" "$(echo "$LIST_CONN_JSON" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).length))")" "1"
+check "GET /connections marks apple_health as score-eligible" "$(echo "$LIST_CONN_JSON" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d)[0].counts_toward_score))")" "true"
 
 STEP_UUID="11111111-1111-1111-1111-111111111111"
 INGEST_BODY=$(cat <<JSON
@@ -100,11 +103,16 @@ auth -o /tmp/ingest2.json -w "%{http_code}" -X POST "$API_URL/functions/v1/inges
 ROW_COUNT_2=$(psql "$DB_URL" -tAc "select count(*) from public.health_events where user_id='$USER_ID';")
 check "re-ingesting the same batch does not duplicate rows" "$ROW_COUNT_2" "2"
 
-LOCAL_DATE=$(psql "$DB_URL" -tAc "select local_date from public.health_events where source_external_id='$STEP_UUID';")
+LOCAL_DATE=$(psql "$DB_URL" -tAc "select local_date from public.health_events where source_external_id='$STEP_UUID' and user_id='$USER_ID';")
 check "local_date computed in event's timezone (America/New_York on 2026-07-01T12:00Z)" "$LOCAL_DATE" "2026-07-01"
 
 TIMELINE_COUNT=$(auth -s "$API_URL/functions/v1/timeline?from=2026-06-25&to=2026-07-05" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).events.length))")
 check "GET /timeline returns both events in range" "$TIMELINE_COUNT" "2"
+
+MANUAL_SLEEP_SCORE_COUNT=$(psql "$DB_URL" -tAc "select count(*) from public.daily_scores where user_id='$USER_ID' and local_date='2026-07-01' and category='sleep';")
+check "manual sleep event does not contribute to scoring" "$MANUAL_SLEEP_SCORE_COUNT" "0"
+APPLE_ACTIVITY_SCORE_COUNT=$(psql "$DB_URL" -tAc "select count(*) from public.daily_scores where user_id='$USER_ID' and local_date='2026-07-01' and category='activity';")
+check "Apple Health event still contributes to scoring" "$APPLE_ACTIVITY_SCORE_COUNT" "1"
 
 TIMELINE_EMPTY=$(auth -s "$API_URL/functions/v1/timeline?from=2020-01-01&to=2020-01-02" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).events.length))")
 check "GET /timeline outside range returns 0" "$TIMELINE_EMPTY" "0"
@@ -276,6 +284,10 @@ check "enrichment has both profiles" "$(node -e "const c=JSON.parse(require('fs'
 check "B's ingested day mirrors into matchup points" "$(node -e "const c=JSON.parse(require('fs').readFileSync('/tmp/b4_list.json'))[0];console.log(c.totals.b > 0)")" "true"
 check "today[] covers all 5 categories" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/b4_list.json'))[0].today.length)")" "5"
 
+auth -s "$API_URL/functions/v1/challenges/$CHALLENGE_ID" > /tmp/b4_detail.json
+check "GET /challenges/:id has a series entry for today" "$(node -e "const d=JSON.parse(require('fs').readFileSync('/tmp/b4_detail.json'));console.log(d.series.some(s=>s.local_date==='$TODAY_UTC'))")" "true"
+check "GET /challenges/:id series gap = a_cumulative - b_cumulative" "$(node -e "const d=JSON.parse(require('fs').readFileSync('/tmp/b4_detail.json'));const s=d.series.find(x=>x.local_date==='$TODAY_UTC');console.log(s.gap === s.a_cumulative - s.b_cumulative)")" "true"
+
 # RLS: a third party must not see the challenge or its points.
 C_EMAIL="smoketest-c-$$@example.com"
 curl -sS -o /dev/null -X POST "$API_URL/auth/v1/admin/users" \
@@ -328,6 +340,13 @@ check "exactly one row is_me" "$(standings_field "s.this_week.filter(r=>r.is_me)
 check "B has weekly points (today's steps in window)" "$(standings_field "s.this_week.find(r=>r.user.display_name==='Jordan Reyes').points > 0")" "true"
 check "all_time present for both" "$(standings_field "s.all_time.length")" "2"
 
+MY_STANDINGS_RANK=$(standings_field "s.this_week.find(r=>r.is_me).rank")
+LIST_LEAGUES=$(auth -s "$API_URL/functions/v1/leagues")
+league_field() { echo "$LIST_LEAGUES" | node -e "process.stdin.on('data',d=>{const l=JSON.parse(d).find(x=>x.id==='$LEAGUE_ID');console.log($1)})"; }
+check "GET /leagues includes the smoke league" "$(league_field 'Boolean(l)')" "true"
+check "GET /leagues me.rank matches standings" "$(league_field 'l.me.rank')" "$MY_STANDINGS_RANK"
+check "GET /leagues member_avatars has both members" "$(league_field 'l.member_avatars.length')" "2"
+
 RECAP_STATUS=$(auth -o /tmp/b5_recap.json -w "%{http_code}" "$API_URL/functions/v1/seasons/$SEASON_ID/recap")
 check "GET /seasons/:id/recap -> 200 with rank" "$RECAP_STATUS/$(node -e "const r=JSON.parse(require('fs').readFileSync('/tmp/b5_recap.json'));console.log(r.me.rank !== null)")" "200/true"
 
@@ -342,6 +361,150 @@ fi
 
 STATS_KEYS=$(auth -s "$API_URL/functions/v1/me/stats" | node -e "process.stdin.on('data',d=>console.log(Object.keys(JSON.parse(d)).sort().join(',')))")
 check "GET /me/stats shape" "$STATS_KEYS" "duels_won,sources_active,streak,trophies_count,trophy_catalog_size"
+
+echo
+echo "== Stage1: Arena/People (search, suggested rivals, friend accept/decline) =="
+
+authc() { curl -sS -H "apikey: $ANON_KEY" -H "Authorization: Bearer $C_TOKEN" -H "Content-Type: application/json" "$@"; }
+C_USER_ID=$(authc -s "$API_URL/functions/v1/me" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).id))")
+
+SEARCH_STATUS=$(auth -o /tmp/search.json -w "%{http_code}" -G "$API_URL/functions/v1/users/search" --data-urlencode "q=Jordan")
+check "GET /users/search -> 200" "$SEARCH_STATUS" "200"
+check "GET /users/search finds Jordan by display name" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/search.json')).some(u=>u.display_name==='Jordan Reyes'))")" "true"
+check "GET /users/search excludes the caller" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/search.json')).some(u=>u.id==='$USER_ID'))")" "false"
+EMPTY_SEARCH=$(auth -s -G "$API_URL/functions/v1/users/search" --data-urlencode "q=")
+check "GET /users/search with empty q -> []" "$EMPTY_SEARCH" "[]"
+
+RIVALS_STATUS=$(auth -o /tmp/rivals.json -w "%{http_code}" "$API_URL/functions/v1/rivals/suggested")
+check "GET /rivals/suggested -> 200" "$RIVALS_STATUS" "200"
+# A and B are mid-rematch (an active duel, from the B4 rematch test) — a
+# "friends-not-currently-dueling" rail must exclude a live opponent even
+# though they're an accepted friend and a mutual league member.
+check "GET /rivals/suggested excludes a currently-dueling opponent" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/rivals.json')).some(r=>r.user.display_name==='Jordan Reyes'))")" "false"
+check "GET /rivals/suggested never suggests the caller" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/rivals.json')).some(r=>r.user.id==='$USER_ID'))")" "false"
+
+# A -> C friend request; C accepts.
+FRIEND_REQ_STATUS=$(auth -o /tmp/friend_req.json -w "%{http_code}" -X POST "$API_URL/functions/v1/friends" -d "{\"user_id\":\"$C_USER_ID\"}")
+check "POST /friends (A -> C) -> 201" "$FRIEND_REQ_STATUS" "201"
+FRIEND_REQ_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/friend_req.json')).id)")
+
+C_FRIENDS_BEFORE=$(authc -s "$API_URL/functions/v1/friends" | node -e "process.stdin.on('data',d=>{const f=JSON.parse(d).find(x=>x.id==='$FRIEND_REQ_ID');console.log(f.status+'/'+f.direction)})")
+check "C sees the request as pending/incoming" "$C_FRIENDS_BEFORE" "pending/incoming"
+
+ACCEPT_BY_A_STATUS=$(auth -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/friends/$FRIEND_REQ_ID/accept")
+check "requester cannot accept their own outbound request -> 409" "$ACCEPT_BY_A_STATUS" "409"
+
+ACCEPT_STATUS=$(authc -o /tmp/friend_accept.json -w "%{http_code}" -X POST "$API_URL/functions/v1/friends/$FRIEND_REQ_ID/accept")
+check "POST /friends/:id/accept (recipient) -> 200, accepted" "$ACCEPT_STATUS/$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/friend_accept.json')).status)")" "200/accepted"
+
+# Now that C is an accepted (non-dueling) friend, they should surface as a
+# suggested rival too.
+auth -s "$API_URL/functions/v1/rivals/suggested" > /tmp/rivals2.json
+check "GET /rivals/suggested surfaces a fresh accepted friend" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/rivals2.json')).some(r=>r.user.id==='$C_USER_ID'))")" "true"
+
+# Fresh pair (D, E) for the decline path — A/C are now already 'accepted'.
+D_EMAIL="smoketest-d-$$@example.com"
+D_CREATE=$(curl -sS -X POST "$API_URL/auth/v1/admin/users" \
+  -H "Authorization: Bearer $SERVICE_ROLE_KEY" -H "apikey: $SERVICE_ROLE_KEY" -H "Content-Type: application/json" \
+  -d "{\"email\":\"$D_EMAIL\",\"password\":\"testpass123!\",\"email_confirm\":true}")
+D_USER_ID=$(echo "$D_CREATE" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).id))")
+D_TOKEN=$(curl -sS -X POST "$API_URL/auth/v1/token?grant_type=password" \
+  -H "apikey: $ANON_KEY" -H "Content-Type: application/json" \
+  -d "{\"email\":\"$D_EMAIL\",\"password\":\"testpass123!\"}" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).access_token))")
+authd() { curl -sS -H "apikey: $ANON_KEY" -H "Authorization: Bearer $D_TOKEN" -H "Content-Type: application/json" "$@"; }
+
+DECLINE_REQ_STATUS=$(authc -o /tmp/decline_req.json -w "%{http_code}" -X POST "$API_URL/functions/v1/friends" -d "{\"user_id\":\"$D_USER_ID\"}")
+check "POST /friends (C -> D) -> 201" "$DECLINE_REQ_STATUS" "201"
+DECLINE_REQ_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/decline_req.json')).id)")
+
+DECLINE_STATUS=$(authd -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/friends/$DECLINE_REQ_ID/decline")
+check "POST /friends/:id/decline (recipient) -> 204" "$DECLINE_STATUS" "204"
+D_FRIENDS_AFTER=$(authd -s "$API_URL/functions/v1/friends" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).length))")
+check "declined request is removed, not just hidden" "$D_FRIENDS_AFTER" "0"
+
+curl -sS -o /dev/null -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $D_TOKEN"
+
+echo
+echo "== Stage2: Pulse feed (posts, reactions, RLS, forgery, abuse) =="
+
+# A (friends with both B and C at this point) posts a text moment.
+POST_STATUS=$(auth -o /tmp/pulse_post.json -w "%{http_code}" -X POST "$API_URL/functions/v1/pulse" -d '{"kind":"text","body":"Feeling great today"}')
+check "POST /pulse (text) -> 201" "$POST_STATUS" "201"
+PULSE_POST_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/pulse_post.json')).id)")
+
+check "GET /pulse (B, a friend) sees A's post" "$(authb -s "$API_URL/functions/v1/pulse" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).items.some(p=>p.id==='$PULSE_POST_ID')))")" "true"
+
+# A fresh stranger (no friend edge to A at all) must not see it.
+E_EMAIL="smoketest-e-$$@example.com"
+E_CREATE=$(curl -sS -X POST "$API_URL/auth/v1/admin/users" \
+  -H "Authorization: Bearer $SERVICE_ROLE_KEY" -H "apikey: $SERVICE_ROLE_KEY" -H "Content-Type: application/json" \
+  -d "{\"email\":\"$E_EMAIL\",\"password\":\"testpass123!\",\"email_confirm\":true}")
+E_USER_ID=$(echo "$E_CREATE" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).id))")
+E_TOKEN=$(curl -sS -X POST "$API_URL/auth/v1/token?grant_type=password" \
+  -H "apikey: $ANON_KEY" -H "Content-Type: application/json" \
+  -d "{\"email\":\"$E_EMAIL\",\"password\":\"testpass123!\"}" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).access_token))")
+authe() { curl -sS -H "apikey: $ANON_KEY" -H "Authorization: Bearer $E_TOKEN" -H "Content-Type: application/json" "$@"; }
+check "GET /pulse (stranger) does not see A's post" "$(authe -s "$API_URL/functions/v1/pulse" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).items.some(p=>p.id==='$PULSE_POST_ID')))")" "false"
+
+REACT_STATUS=$(authb -o /tmp/pulse_react.json -w "%{http_code}" -X POST "$API_URL/functions/v1/pulse/$PULSE_POST_ID/reactions" -d '{"kind":"fire"}')
+check "POST /pulse/:id/reactions (B, fire) -> 201" "$REACT_STATUS/$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/pulse_react.json')).reactions.fire)")" "201/1"
+REACT_AGAIN_STATUS=$(authb -o /tmp/pulse_react2.json -w "%{http_code}" -X POST "$API_URL/functions/v1/pulse/$PULSE_POST_ID/reactions" -d '{"kind":"fire"}')
+check "re-reacting the same kind is idempotent (still 1)" "$REACT_AGAIN_STATUS/$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/pulse_react2.json')).reactions.fire)")" "201/1"
+
+check "GET /pulse/:id reacted_by lists B" "$(auth -s "$API_URL/functions/v1/pulse/$PULSE_POST_ID" | node -e "process.stdin.on('data',d=>{const p=JSON.parse(d);console.log(p.reacted_by.some(r=>r.kind==='fire'))})")" "true"
+check "reaction enqueued a push to the author" "$(psql "$DB_URL" -tAc "select count(*) from public.push_outbox where user_id='$USER_ID' and body like '%reacted%';")" "1"
+
+UNREACT_STATUS=$(authb -o /dev/null -w "%{http_code}" -X DELETE "$API_URL/functions/v1/pulse/$PULSE_POST_ID/reactions/fire")
+check "DELETE /pulse/:id/reactions/:kind -> 200" "$UNREACT_STATUS" "200"
+check "unreact removes the count" "$(auth -s "$API_URL/functions/v1/pulse/$PULSE_POST_ID" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).reactions.fire ?? 0))")" "0"
+
+REPORT_STATUS=$(authb -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/pulse/$PULSE_POST_ID/report" -d '{"reason":"spam"}')
+check "POST /pulse/:id/report -> 201" "$REPORT_STATUS" "201"
+REPORT_AGAIN_STATUS=$(authb -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/pulse/$PULSE_POST_ID/report" -d '{"reason":"spam"}')
+check "reporting twice -> 409" "$REPORT_AGAIN_STATUS" "409"
+
+# Forgery: a client-inserted origin='auto' row must be rejected by RLS
+# (posts insert check requires origin='user'), same test shape as the
+# existing aura_scores forgery check.
+FORGE_RESULT=$(psql "$DB_URL" -c "set role authenticated; set request.jwt.claims = '{\"sub\":\"$USER_ID\"}'; insert into public.posts (author_id, kind, snapshot, origin) values ('$USER_ID','text','{}','auto');" 2>&1 || true)
+check "client cannot forge an origin='auto' post" "$(echo "$FORGE_RESULT" | grep -c 'row-level security')" "1"
+
+# Blocking hides posts (and reactions) both directions (§6.6) — C posts,
+# A can see it while friended; after A blocks C, neither sees the other's.
+authc -o /tmp/c_post.json -X POST "$API_URL/functions/v1/pulse" -d '{"kind":"text","body":"C says hi"}'
+C_POST_ID=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/c_post.json')).id)")
+check "A sees C's post before blocking" "$(auth -s "$API_URL/functions/v1/pulse" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).items.some(p=>p.id==='$C_POST_ID')))")" "true"
+
+auth -o /dev/null -X POST "$API_URL/functions/v1/friends/$FRIEND_REQ_ID/block"
+check "A no longer sees C's post after blocking" "$(auth -s "$API_URL/functions/v1/pulse" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).items.some(p=>p.id==='$C_POST_ID')))")" "false"
+check "C no longer sees A's post after blocking" "$(authc -s "$API_URL/functions/v1/pulse" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).items.some(p=>p.id==='$PULSE_POST_ID')))")" "false"
+
+# Pagination: limit=1 with 2+ visible posts (A's own + B's/duel posts don't
+# exist yet, but A has at least the text post plus whatever auto-posts have
+# landed) must return a next_cursor, and following it must not repeat items.
+PAGE1=$(auth -s "$API_URL/functions/v1/pulse?limit=1")
+PAGE1_COUNT=$(echo "$PAGE1" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).items.length))")
+if [ "$PAGE1_COUNT" = "1" ]; then
+  NEXT_CURSOR=$(echo "$PAGE1" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).next_cursor ?? ''))")
+  if [ -n "$NEXT_CURSOR" ]; then
+    PAGE1_ID=$(echo "$PAGE1" | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).items[0].id))")
+    PAGE2_HAS_SAME=$(auth -s -G "$API_URL/functions/v1/pulse" --data-urlencode "limit=1" --data-urlencode "cursor=$NEXT_CURSOR" \
+      | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).items.some(p=>p.id==='$PAGE1_ID')))")
+    check "keyset pagination does not repeat the same item" "$PAGE2_HAS_SAME" "false"
+  fi
+fi
+
+# Rate limit: check_rate_limit itself, exercised directly (3rd call over a
+# limit of 2 must deny) — the same primitive POST /pulse and reactions use.
+RATE_CHECK=$(psql "$DB_URL" -tAc "
+  set role authenticated; set request.jwt.claims = '{\"sub\":\"$USER_ID\"}';
+  select public.check_rate_limit('smoke_test_action', 2, interval '1 minute');
+  select public.check_rate_limit('smoke_test_action', 2, interval '1 minute');
+  select public.check_rate_limit('smoke_test_action', 2, interval '1 minute');
+" | grep -E '^[tf]$' | tr -d '\n')
+check "check_rate_limit allows N, denies N+1" "$RATE_CHECK" "ttf"
+
+curl -sS -o /dev/null -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $E_TOKEN"
 
 # Clean up B and C accounts (A is deleted in the final section).
 curl -sS -o /dev/null -X DELETE "$API_URL/functions/v1/me" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $B_TOKEN"
@@ -457,7 +620,7 @@ MEAL_EVENT_COUNT=$(psql "$DB_URL" -tAc "select count(*) from public.health_event
 check "meal feeds a health_events row" "$MEAL_EVENT_COUNT" "1"
 MEAL_LOCAL_DATE=$(psql "$DB_URL" -tAc "select local_date from public.health_events where source_external_id='meal-$MEAL1_ID';")
 DIET_SCORE_COUNT=$(psql "$DB_URL" -tAc "select count(*) from public.daily_scores where user_id='$USER_ID' and local_date='$MEAL_LOCAL_DATE' and category='diet';")
-check "meal recomputes the diet category score" "$DIET_SCORE_COUNT" "1"
+check "manual meal does not contribute to scoring" "$DIET_SCORE_COUNT" "0"
 
 EMPTY_MEAL_STATUS=$(auth -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/meals" -d '{}')
 check "POST /meals with neither photo nor text -> 400" "$EMPTY_MEAL_STATUS" "400"
@@ -490,6 +653,8 @@ SCREEN_INGEST_STATUS=$(auth -o /tmp/screen_ingest.json -w "%{http_code}" -X POST
 check "screen_time aggregate ingest -> 200, ok" "$SCREEN_INGEST_STATUS/$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/screen_ingest.json')).succeeded)")" "200/1"
 SCREEN_ROW=$(psql "$DB_URL" -tAc "select value || '|' || metadata::text from public.health_events where user_id='$USER_ID' and source='screen_time' and local_date='2025-12-01';")
 check "screen_time value + empty metadata (no app names)" "$SCREEN_ROW" "187|{}"
+SCREEN_SCORE_COUNT=$(psql "$DB_URL" -tAc "select count(*) from public.daily_scores where user_id='$USER_ID' and local_date='2025-12-01' and category='screen';")
+check "screen_time aggregate contributes to scoring" "$SCREEN_SCORE_COUNT" "1"
 
 NEGATIVE_SCREEN_BODY='{"events":[{"source":"screen_time","start_at":"2025-12-03T05:00:00Z","total_minutes":-5,"timezone":"America/New_York"}]}'
 NEGATIVE_SCREEN_STATUS=$(auth -o /tmp/screen_neg.json -X POST "$API_URL/functions/v1/ingest/events" -d "$NEGATIVE_SCREEN_BODY")
@@ -523,6 +688,9 @@ check "DELETE /me cascades device_tokens + push_outbox rows" "$REMAINING_PUSH" "
 
 REMAINING_MEALS=$(psql "$DB_URL" -tAc "select count(*) from public.meals where user_id='$USER_ID';")
 check "DELETE /me cascades meals rows" "$REMAINING_MEALS" "0"
+
+REMAINING_PULSE=$(psql "$DB_URL" -tAc "select (select count(*) from public.posts where author_id='$USER_ID') + (select count(*) from public.reactions where user_id='$USER_ID') + (select count(*) from public.post_reports where reporter_id='$USER_ID');")
+check "DELETE /me cascades posts, reactions, post_reports rows" "$REMAINING_PULSE" "0"
 
 rm -f /tmp/me_get.json /tmp/me_patch.json /tmp/conn.json /tmp/ingest1.json /tmp/ingest2.json /tmp/cursor.json /tmp/b3_ingest.json /tmp/b3_scores.json /tmp/b4_invite.json /tmp/b4_invite2.json /tmp/b4_redeem.json /tmp/b4_list.json /tmp/b4_settled.json /tmp/b4_rematch.json /tmp/b5_league.json /tmp/b5_standings.json /tmp/b5_recap.json
 

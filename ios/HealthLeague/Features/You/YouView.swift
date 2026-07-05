@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Profile — identity, stats, and settings rows.
+/// Profile — editorial header, 30-day aura trend, grouped Highlights +
+/// Settings (arena-pulse-plan.md §4.5).
 struct YouView: View {
     var push: (Route) -> Void
 
@@ -10,7 +11,7 @@ struct YouView: View {
         AuraScreen(clearsTabBar: true) {
             if let profile = store.profile {
                 VStack(spacing: 0) {
-                    ProfileFace(initial: profile.initial, size: 66)
+                    Orb(hue: profile.orbHue, size: 72, initials: profile.initial)
                     Text(profile.name)
                         .font(.hanken(.extraBold, 20, relativeTo: .title3))
                         .foregroundStyle(Aura.ink)
@@ -31,6 +32,23 @@ struct YouView: View {
                 ])
                 .padding(.bottom, 12)
 
+                if profile.trend.count > 1 {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            SectionLabel(text: "30-day aura trend")
+                            Spacer()
+                            Text(profile.trendLine)
+                                .font(.hanken(.extraBold, 12, relativeTo: .footnote))
+                                .foregroundStyle(profile.trendLine.hasPrefix("↗") ? Aura.sage : Aura.muted)
+                        }
+                        Sparkline(points: profile.trend, stroke: Aura.terra, fill: true)
+                            .frame(height: 56)
+                    }
+                    .padding(14)
+                    .auraCard()
+                    .padding(.bottom, 12)
+                }
+
                 VStack(spacing: 7) {
                     SettingRow(
                         systemImage: "trophy", title: "Trophy case",
@@ -44,6 +62,15 @@ struct YouView: View {
                     ) {
                         push(.recap)
                     }
+                    SettingRow(
+                        systemImage: "person.2", title: "People", chevron: true
+                    ) {
+                        push(.people(segment: .friends))
+                    }
+                }
+                .padding(.bottom, 12)
+
+                VStack(spacing: 7) {
                     SettingRow(
                         systemImage: "arrow.triangle.2.circlepath",
                         title: "Connected sources", value: profile.sourcesActive

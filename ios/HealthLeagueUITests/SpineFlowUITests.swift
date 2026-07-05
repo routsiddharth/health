@@ -61,12 +61,15 @@ final class SpineFlowUITests: XCTestCase {
         let mealCTA = app.staticTexts["Log a meal"]
         XCTAssertTrue(mealCTA.waitForExistence(timeout: 10), "Timeline should render (meal CTA present)")
 
-        // -- Duel tab: fresh user has no challenge → live empty state, and
+        // -- Arena tab (Duels segment default): fresh user has no challenge
+        //    and no friends → the brand-new-fallback empty state, and
         //    Invite mints a real code from POST /invites.
-        app.buttons["Duel"].firstMatch.tap()
-        let emptyState = app.staticTexts["No duel running"]
-        XCTAssertTrue(emptyState.waitForExistence(timeout: 15), "Live duel should show the no-challenge empty state")
-        app.buttons["+ Invite a rival"].firstMatch.tap()
+        app.buttons["Arena"].firstMatch.tap()
+        let challengeHero = app.staticTexts["Challenge a friend"]
+        XCTAssertTrue(challengeHero.waitForExistence(timeout: 15), "Arena·Duels should always show the ChallengeHero")
+        let emptyState = app.staticTexts["No suggestions yet"]
+        XCTAssertTrue(emptyState.waitForExistence(timeout: 15), "Live Arena should show the brand-new-fallback empty state")
+        app.buttons["Invite from contacts"].firstMatch.tap()
         let realCode = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "healthleague.app/i/")
         ).firstMatch

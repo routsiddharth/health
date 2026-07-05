@@ -46,9 +46,9 @@ struct LiveAPIClient: APIClient {
             scores: scores,
             fallback: mock
         )
-        snapshot.duelLine = Mapping.duelLine(
-            challenge: try await challenges.first, myID: profile.id
-        )
+        let activeChallenge = try await challenges.first
+        snapshot.duelLine = Mapping.duelLine(challenge: activeChallenge, myID: profile.id)
+        snapshot.activeChallengeID = activeChallenge?.id.uuidString
         return snapshot
     }
 
@@ -93,6 +93,11 @@ struct LiveAPIClient: APIClient {
         async let user = backend.getMe()
         async let stats = backend.getMeStats()
         async let leagues = backend.listLeagues()
+        let today = Mapping.localDateString()
+        let monthAgo = Mapping.localDateString(
+            Calendar.current.date(byAdding: .day, value: -29, to: .now) ?? .now
+        )
+        async let scores = backend.getScores(from: monthAgo, to: today)
 
         let league = try await leagues.first
         var myRank: Int?
@@ -100,7 +105,8 @@ struct LiveAPIClient: APIClient {
             let standings = try? await backend.getStandings(leagueID: league.id)
             myRank = standings?.thisWeek.first { $0.isMe }?.rank
         }
-        return try await Mapping.profile(user: user, stats: stats, league: league, myRank: myRank)
+        let trend = try await scores.days.compactMap { $0.aura?.score }.map(Double.init)
+        return try await Mapping.profile(user: user, stats: stats, league: league, myRank: myRank, trend: trend)
     }
 
     func trophyCase() async throws -> TrophyCase {
@@ -132,5 +138,117 @@ struct LiveAPIClient: APIClient {
             link: invite.url ?? "healthleague.app/i/\(invite.code)",
             contacts: mock.contacts
         )
+    }
+
+    // MARK: Arena / People (Stage 1)
+
+    func arenaOverview() async throws -> ArenaOverview {
+        async let challenges = backend.listChallenges(status: "active")
+        async let rivals = backend.suggestedRivals()
+        async let leagues = backend.listLeagues()
+        async let me = backend.getMe()
+        return try await Mapping.arenaOverview(
+            challenges: challenges, rivals: rivals, leagues: leagues, myID: me.id
+        )
+    }
+
+    func duelDetail(challengeID: String) async throws -> DuelDetailVM {
+        guard let id = UUID(uuidString: challengeID) else { throw APIError.decoding("bad challenge id") }
+        async let challenge = backend.getChallenge(id: id)
+        async let me = backend.getMe()
+        let myProfile = try await me
+        return try await Mapping.duelDetail(challenge: challenge, myID: myProfile.id, myHue: myProfile.orbHue ?? 214)
+    }
+
+    func circleDetail(leagueID: String) async throws -> CircleStandings {
+        guard let id = UUID(uuidString: leagueID) else { throw APIError.decoding("bad league id") }
+        return Mapping.circleStandings(try await backend.getStandings(leagueID: id))
+    }
+
+    func people() async throws -> PeopleList {
+        async let friends = backend.listFriends()
+        async let rivals = backend.suggestedRivals()
+        async let challenges = backend.listChallenges(status: "active")
+        async let me = backend.getMe()
+        let myID = try await me.id
+        let activeOpponents = Set(try await challenges.compactMap { challenge -> String? in
+            let sides = Mapping.sides(of: challenge, myID: myID)
+            return sides.opponent.id?.uuidString
+        })
+        let invite = try? await backend.createInvite(type: "league")
+        return try await Mapping.peopleList(
+            friends: friends, rivals: rivals, activeOpponentIDs: activeOpponents,
+            inviteLink: invite?.url ?? "healthleague.app/i/\(invite?.code ?? "")"
+        )
+    }
+
+    func searchUsers(_ query: String) async throws -> [PersonRef] {
+        try await backend.searchUsers(query: query).map { Mapping.person(from: $0) }
+    }
+
+    func sendFriendRequest(userID: String) async throws {
+        guard let id = UUID(uuidString: userID) else { throw APIError.decoding("bad user id") }
+        try await backend.createFriend(userID: id)
+    }
+
+    func acceptFriend(id: String) async throws {
+        guard let uuid = UUID(uuidString: id) else { throw APIError.decoding("bad friend id") }
+        try await backend.acceptFriend(id: uuid)
+    }
+
+    func declineFriend(id: String) async throws {
+        guard let uuid = UUID(uuidString: id) else { throw APIError.decoding("bad friend id") }
+        try await backend.declineFriend(id: uuid)
+    }
+
+    func challenge(userID: String) async throws -> String {
+        guard let id = UUID(uuidString: userID) else { throw APIError.decoding("bad user id") }
+        return try await backend.createChallenge(opponentID: id).id.uuidString
+    }
+
+    // MARK: Pulse (Stage 2)
+
+    func pulseFeed(cursor: String?) async throws -> PulseFeedVM {
+        async let feed = backend.listPulse(cursor: cursor)
+        async let me = backend.getMe()
+        return try await Mapping.pulseFeed(feed, myID: me.id)
+    }
+
+    func postDetail(id: String) async throws -> PostDetailVM {
+        guard let uuid = UUID(uuidString: id) else { throw APIError.decoding("bad post id") }
+        async let post = backend.getPulsePost(id: uuid)
+        async let me = backend.getMe()
+        return try await Mapping.postDetail(post, myID: me.id)
+    }
+
+    func createPost(
+        kind: String, body: String?, visibility: String, leagueID: String?,
+        category: String?, challengeID: String?, trophyKind: String?
+    ) async throws -> PulsePostVM {
+        async let created = backend.createPost(CreatePostRequestDTO(
+            kind: kind, body: body, visibility: visibility, leagueId: leagueID, mediaUrl: nil,
+            category: category, challengeId: challengeID, trophyKind: trophyKind
+        ))
+        async let me = backend.getMe()
+        return try await Mapping.pulsePost(from: created, myID: me.id)
+    }
+
+    func react(postID: String, kind: String) async throws -> PulsePostVM {
+        guard let id = UUID(uuidString: postID) else { throw APIError.decoding("bad post id") }
+        async let updated = backend.react(postID: id, kind: kind)
+        async let me = backend.getMe()
+        return try await Mapping.pulsePost(from: updated, myID: me.id)
+    }
+
+    func unreact(postID: String, kind: String) async throws -> PulsePostVM {
+        guard let id = UUID(uuidString: postID) else { throw APIError.decoding("bad post id") }
+        async let updated = backend.unreact(postID: id, kind: kind)
+        async let me = backend.getMe()
+        return try await Mapping.pulsePost(from: updated, myID: me.id)
+    }
+
+    func reportPost(postID: String, reason: String) async throws {
+        guard let id = UUID(uuidString: postID) else { throw APIError.decoding("bad post id") }
+        try await backend.reportPost(postID: id, reason: reason)
     }
 }

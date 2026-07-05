@@ -102,6 +102,41 @@ final class DTOFixtureTests: XCTestCase {
         XCTAssertEqual(challenge.today.count, 5)
         XCTAssertEqual(challenge.totals.a, 412)
         XCTAssertEqual(challenge.b.displayName, "Jordan Reyes")
+        XCTAssertEqual(challenge.a.orbHue, 214)
+    }
+
+    func testDuelSeries() throws {
+        let challenges = try decodeFixture([ChallengeDTO].self, "listChallenges")
+        let challenge = try XCTUnwrap(challenges.first)
+        let series = try XCTUnwrap(challenge.series)
+        XCTAssertEqual(series.count, 2)
+        XCTAssertEqual(series.last?.gap, series.last!.aCumulative - series.last!.bCumulative)
+
+        let myID = try XCTUnwrap(challenge.a.id)
+        let detail = Mapping.duelDetail(challenge: challenge, myID: myID, myHue: 214)
+        XCTAssertEqual(detail.series.count, 2)
+        XCTAssertEqual(detail.series.last, Double(series.last!.gap))
+    }
+
+    func testGetLeaguesEnriched() throws {
+        let leagues = try decodeFixture([LeagueDTO].self, "listLeagues")
+        let league = try XCTUnwrap(leagues.first)
+        XCTAssertEqual(league.me?.rank, 1)
+        XCTAssertEqual(league.me?.leadOrGap, 15)
+        XCTAssertEqual(league.memberAvatars?.first?.orbHue, 214)
+    }
+
+    func testSuggestedRivals() throws {
+        let rivals = try decodeFixture([SuggestedRivalDTO].self, "suggestedRivals")
+        let rival = try XCTUnwrap(rivals.first)
+        XCTAssertEqual(rival.user.displayName, "Jordan Reyes")
+        XCTAssertEqual(rival.reason, "2 mutual circles")
+    }
+
+    func testSearchUsers() throws {
+        let users = try decodeFixture([UserPublicDTO].self, "searchUsers")
+        XCTAssertEqual(users.first?.handle, "jordan")
+        XCTAssertEqual(users.first?.orbHue, 40)
     }
 
     func testCreateInvite() throws {
@@ -227,6 +262,29 @@ final class DTOFixtureTests: XCTestCase {
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(json["identity_token"] as? String, "tok")
         XCTAssertEqual(json["given_name"] as? String, "Dev")
+    }
+
+    // MARK: Pulse (Stage 2)
+
+    func testGetPulseFeed() throws {
+        let feed = try decodeFixture(PulseFeedDTO.self, "listPulse")
+        let post = try XCTUnwrap(feed.items.first)
+        XCTAssertEqual(post.kind, "aura")
+        XCTAssertEqual(post.snapshot?["score"]?.intValue, 847)
+        XCTAssertEqual(post.reactions["fire"], 2)
+        XCTAssertNil(feed.nextCursor)
+
+        let myID = try XCTUnwrap(post.author.id)
+        let vm = Mapping.pulseFeed(feed, myID: myID)
+        XCTAssertEqual(vm.posts.first?.metricValue, 847)
+        XCTAssertTrue(vm.posts.first?.isMine == true)
+    }
+
+    func testCreatePost() throws {
+        let post = try decodeFixture(PulsePostDTO.self, "createPost", status: "201")
+        XCTAssertEqual(post.kind, "text")
+        XCTAssertEqual(post.body, "Feeling great today")
+        XCTAssertEqual(post.visibility, "friends")
     }
 
     // MARK: Mapping sanity

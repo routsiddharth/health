@@ -21,13 +21,15 @@
           "id": "d8064dfe-ba24-4439-b745-ba54bb35f783",
           "display_name": "Sidd Rout",
           "handle": "sidd",
-          "avatar_url": null
+          "avatar_url": null,
+          "orb_hue": 214
         },
         "b": {
           "id": "1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b",
           "display_name": "Jordan Reyes",
           "handle": "jordan",
-          "avatar_url": null
+          "avatar_url": null,
+          "orb_hue": 40
         },
         "totals": {
           "a": 412,
@@ -58,6 +60,20 @@
             "category": "screen",
             "a": 63,
             "b": 79
+          }
+        ],
+        "series": [
+          {
+            "local_date": "2026-06-30",
+            "a_cumulative": 82,
+            "b_cumulative": 75,
+            "gap": 7
+          },
+          {
+            "local_date": "2026-07-01",
+            "a_cumulative": 168,
+            "b_cumulative": 150,
+            "gap": 18
           }
         ]
       }

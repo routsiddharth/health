@@ -144,6 +144,25 @@ enum JSONValue: Codable, Sendable {
         return nil
     }
 
+    var numberValue: Double? {
+        if case .number(let value) = self { return value }
+        return nil
+    }
+
+    var intValue: Int? {
+        numberValue.map { Int($0) }
+    }
+
+    var boolValue: Bool? {
+        if case .bool(let value) = self { return value }
+        return nil
+    }
+
+    var objectValue: [String: JSONValue]? {
+        if case .object(let value) = self { return value }
+        return nil
+    }
+
     subscript(key: String) -> JSONValue? {
         if case .object(let dict) = self { return dict[key] }
         return nil

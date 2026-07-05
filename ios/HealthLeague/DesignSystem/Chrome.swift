@@ -3,15 +3,15 @@ import SwiftUI
 // MARK: - Tabs
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case today, duel, circle, you
+    case today, arena, pulse, you
 
     var id: String { rawValue }
 
     var symbol: String {
         switch self {
         case .today: "house"
-        case .duel: "target"
-        case .circle: "trophy"
+        case .arena: "target"
+        case .pulse: "sparkles"
         case .you: "person"
         }
     }
@@ -19,8 +19,8 @@ enum AppTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .today: "Today"
-        case .duel: "Duel"
-        case .circle: "Circle"
+        case .arena: "Arena"
+        case .pulse: "Pulse"
         case .you: "You"
         }
     }

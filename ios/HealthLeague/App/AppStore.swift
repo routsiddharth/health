@@ -8,7 +8,7 @@ import SwiftUI
 final class AppStore {
     // MARK: Dependencies
 
-    let api: APIClient
+    private(set) var api: APIClient
     let mealAnalyzer: MealAnalyzer
     let health: HealthProvider
     let auth: AuthService
@@ -24,6 +24,10 @@ final class AppStore {
     var tab: AppTab = .today
     /// Set from `-screen` launch argument; consumed by `MainShell` on appear.
     var initialRoute: Route?
+    /// Set from `-screen compose`; consumed by `MainShell` on appear.
+    var presentComposeOnAppear = false
+    /// Set from `-screen arena-circles`; consumed by `ArenaView` on appear.
+    var initialArenaSegment = 0
 
     /// Onboarding progress that must survive relaunch (session lives in the
     /// Keychain; this flag decides welcome → connect → main on cold start).
@@ -46,13 +50,14 @@ final class AppStore {
     // MARK: Cached data (offline-first: show cache instantly, refresh behind)
 
     enum DataDomain: Hashable {
-        case today, duel, standings, profile
+        case today, profile, arena, pulse, people
     }
 
     private(set) var today: TodaySnapshot?
-    private(set) var duel: DuelState?
-    private(set) var standings: CircleStandings?
     private(set) var profile: UserProfile?
+    private(set) var arena: ArenaOverview?
+    private(set) var pulse: PulseFeedVM?
+    private(set) var people: PeopleList?
     /// Domains whose last load failed — drives the RetryCard in tab roots.
     private(set) var loadFailures: Set<DataDomain> = []
 
@@ -76,11 +81,24 @@ final class AppStore {
     #if DEBUG
     /// Screenshot/UI-test hook: `-screen sleep` etc. jumps straight to a screen.
     private func applyLaunchArguments(_ args: [String] = ProcessInfo.processInfo.arguments) {
-        // `-tab duel` picks the initial tab WITHOUT forcing mock mode —
+        // `-empty` — MockAPIClient returns empty datasets so ANY `-screen`
+        // renders its zero-state variant (arena-pulse-plan.md §2).
+        if args.contains("-empty"), var mock = api as? MockAPIClient {
+            mock.isEmpty = true
+            self.api = mock
+        }
+
+        // `-tab arena` picks the initial tab WITHOUT forcing mock mode —
         // for live-data visual checks (`-screen` forces mocks and a tab).
-        if let tabFlag = args.firstIndex(of: "-tab"), args.indices.contains(tabFlag + 1),
-           let picked = AppTab(rawValue: args[tabFlag + 1]) {
-            tab = picked
+        // Old `duel`/`circle` values alias into Arena's two segments so
+        // existing scripts/shots don't break silently.
+        if let tabFlag = args.firstIndex(of: "-tab"), args.indices.contains(tabFlag + 1) {
+            let value = args[tabFlag + 1]
+            switch value {
+            case "circle": tab = .arena; initialArenaSegment = 1
+            case "duel", "arena": tab = .arena
+            default: if let picked = AppTab(rawValue: value) { tab = picked }
+            }
         }
         guard let flag = args.firstIndex(of: "-screen"), args.indices.contains(flag + 1) else { return }
         didApplyScreenArgument = true
@@ -88,15 +106,20 @@ final class AppStore {
         case "welcome": phase = .welcome
         case "connect": phase = .connect
         case "today": phase = .main; tab = .today
-        case "duel": phase = .main; tab = .duel
-        case "circle": phase = .main; tab = .circle
+        case "arena", "arena-duels", "duel": phase = .main; tab = .arena
+        case "arena-circles", "circle": phase = .main; tab = .arena; initialArenaSegment = 1
+        case "pulse": phase = .main; tab = .pulse
         case "you": phase = .main; tab = .you
         case "sleep": phase = .main; tab = .today; initialRoute = .sleep
         case "meal": phase = .main; tab = .today; initialRoute = .meal
-        case "chat": phase = .main; tab = .duel; initialRoute = .chat
-        case "invite": phase = .main; tab = .circle; initialRoute = .invite
-        case "recap": phase = .main; tab = .circle; initialRoute = .recap
+        case "chat": phase = .main; tab = .arena; initialRoute = .chat
+        case "invite": phase = .main; tab = .arena; initialRoute = .invite
+        case "recap": phase = .main; tab = .you; initialRoute = .recap
         case "trophies": phase = .main; tab = .you; initialRoute = .trophies
+        case "people": phase = .main; tab = .arena; initialRoute = .people(segment: .friends)
+        case "requests": phase = .main; tab = .arena; initialRoute = .people(segment: .requests)
+        case "compose": phase = .main; tab = .pulse; presentComposeOnAppear = true
+        case "post": phase = .main; tab = .pulse; initialRoute = .pulsePost(postID: "post-1")
         default: break
         }
     }
@@ -161,23 +184,43 @@ final class AppStore {
         }
     }
 
-    func loadDuel(force: Bool = false) async {
-        guard force || duel == nil else { return }
-        loadFailures.remove(.duel)
+    func loadArena(force: Bool = false) async {
+        guard force || arena == nil else { return }
+        loadFailures.remove(.arena)
         do {
-            duel = try await api.duelState()
+            arena = try await api.arenaOverview()
         } catch {
-            await noteLoadFailure(error, domain: .duel, isEmpty: duel == nil)
+            await noteLoadFailure(error, domain: .arena, isEmpty: arena == nil)
         }
     }
 
-    func loadStandings(force: Bool = false) async {
-        guard force || standings == nil else { return }
-        loadFailures.remove(.standings)
+    func loadPulse(force: Bool = false) async {
+        guard force || pulse == nil else { return }
+        loadFailures.remove(.pulse)
         do {
-            standings = try await api.circleStandings()
+            pulse = try await api.pulseFeed(cursor: nil)
         } catch {
-            await noteLoadFailure(error, domain: .standings, isEmpty: standings == nil)
+            await noteLoadFailure(error, domain: .pulse, isEmpty: pulse == nil)
+        }
+    }
+
+    func loadMorePulse() async {
+        guard let cursor = pulse?.nextCursor else { return }
+        do {
+            let next = try await api.pulseFeed(cursor: cursor)
+            pulse = PulseFeedVM(posts: (pulse?.posts ?? []) + next.posts, nextCursor: next.nextCursor)
+        } catch {
+            // Pagination failures are silent — the user can retry by scrolling again.
+        }
+    }
+
+    func loadPeople(force: Bool = false) async {
+        guard force || people == nil else { return }
+        loadFailures.remove(.people)
+        do {
+            people = try await api.people()
+        } catch {
+            await noteLoadFailure(error, domain: .people, isEmpty: people == nil)
         }
     }
 
@@ -241,9 +284,10 @@ final class AppStore {
     func signOut() async {
         await auth.signOut()
         today = nil
-        duel = nil
-        standings = nil
         profile = nil
+        arena = nil
+        pulse = nil
+        people = nil
         loadFailures = []
         healthState = .idle
         authError = nil

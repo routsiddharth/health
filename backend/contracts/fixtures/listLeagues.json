@@ -7,7 +7,22 @@
         "id": "9a2b3c40-0000-4000-8000-000000000001",
         "name": "Recovery Club",
         "type": "round_robin",
-        "member_count": 3
+        "member_count": 3,
+        "member_avatars": [
+          {
+            "id": "d8064dfe-ba24-4439-b745-ba54bb35f783",
+            "display_name": "Sidd Rout",
+            "handle": "sidd",
+            "avatar_url": null,
+            "orb_hue": 214
+          }
+        ],
+        "me": {
+          "rank": 1,
+          "delta": 0,
+          "points": 120,
+          "lead_or_gap": 15
+        }
       }
     ],
     "401": {
