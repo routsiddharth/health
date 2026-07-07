@@ -17,7 +17,7 @@ struct WelcomeView: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 52)
 
-                Orb(size: 152)
+                Orb(size: 152, animate: true, interactive: true)
                     .scaleEffect(showOrb ? 1 : 0.82)
                     .opacity(showOrb ? 1 : 0)
 
@@ -31,7 +31,7 @@ struct WelcomeView: View {
                     .rise(shown: showCopy)
 
                 Text("Passively synced. Beautifully scored.\nBetter with a rival.")
-                    .font(.hanken(.medium, 14, relativeTo: .subheadline))
+                    .font(.rounded(.medium, 15, relativeTo: .subheadline))
                     .foregroundStyle(Aura.inkWarm)
                     .multilineTextAlignment(.center)
                     .lineSpacing(3)
@@ -42,7 +42,7 @@ struct WelcomeView: View {
                 VStack(spacing: 8) {
                     if let error = store.authError {
                         Text(error)
-                            .font(.hanken(.semiBold, 12.5, relativeTo: .caption))
+                            .font(.rounded(.semibold, 12, relativeTo: .caption))
                             .foregroundStyle(Aura.terra)
                             .multilineTextAlignment(.center)
                             .padding(.bottom, 4)
@@ -70,13 +70,13 @@ struct WelcomeView: View {
             showOrb = true; showCopy = true; showActions = true
             return
         }
-        withAnimation(.spring(response: 0.8, dampingFraction: 0.75)) {
+        withAnimation(.auraGentle) {
             showOrb = true
         }
-        withAnimation(.spring(response: 0.65, dampingFraction: 0.85).delay(0.25)) {
+        withAnimation(.auraGentle.delay(0.25)) {
             showCopy = true
         }
-        withAnimation(.spring(response: 0.65, dampingFraction: 0.85).delay(0.45)) {
+        withAnimation(.auraGentle.delay(0.45)) {
             showActions = true
         }
     }

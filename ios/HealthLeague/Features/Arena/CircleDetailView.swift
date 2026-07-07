@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// Full circle standings — this week / all-time, your row lit in
-/// terracotta (arena-pulse-plan.md §4.2). Pushed from an Arena·Circles card.
+/// Full circle standings — the week's race drawn as one chart (every member
+/// a line in their own hue, you emphasized), then this week / all-time
+/// rows, your row lit in terracotta (arena-pulse-plan.md §4.2). Pushed from
+/// an Arena·Circles card.
 struct CircleDetailView: View {
     var leagueID: String
     var push: (Route) -> Void
@@ -20,6 +22,10 @@ struct CircleDetailView: View {
                 AuraSegmented(options: ["This week", "All-time"], selection: $segment)
                     .padding(.bottom, 16)
 
+                if segment == 0 {
+                    raceCard(standings)
+                }
+
                 rows(segment == 0 ? standings.thisWeek : standings.allTime)
 
                 Button {
@@ -27,7 +33,7 @@ struct CircleDetailView: View {
                 } label: {
                     HStack {
                         Text("Invite a rival")
-                            .font(.hanken(.bold, 13.5, relativeTo: .subheadline))
+                            .font(.rounded(.bold, 13, relativeTo: .subheadline))
                             .foregroundStyle(Aura.terra)
                         Spacer()
                         Image(systemName: "chevron.right")
@@ -35,7 +41,7 @@ struct CircleDetailView: View {
                             .foregroundStyle(Aura.terra)
                     }
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 13)
+                    .padding(.vertical, 12)
                 }
                 .buttonStyle(.tapScale)
                 .padding(.top, 6)
@@ -48,8 +54,36 @@ struct CircleDetailView: View {
         .task { await load() }
     }
 
+    /// The week as a race — every member's cumulative line overlaid, each
+    /// in their identity hue; yours carries the full weight.
+    @ViewBuilder
+    private func raceCard(_ standings: CircleStandings) -> some View {
+        let racers = standings.thisWeek.filter { $0.series.count > 1 }
+        if racers.count > 1 {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionLabel(text: "The race · this week")
+                AuraChart(
+                    series: racers.map { member in
+                        ChartSeries(
+                            id: "\(member.rank)-\(member.name)",
+                            values: member.series,
+                            color: Aura.lineTone(hue: member.hue),
+                            lineWidth: member.isMe ? 2.6 : 2,
+                            emphasis: member.isMe ? 1 : 0.45
+                        )
+                    },
+                    tickLabels: standings.dayLabels
+                )
+                .frame(height: 132)
+            }
+            .padding(16)
+            .auraCard()
+            .padding(.bottom, 14)
+        }
+    }
+
     private func rows(_ members: [CircleMember]) -> some View {
-        VStack(spacing: 9) {
+        VStack(spacing: 10) {
             ForEach(members) { member in
                 HStack(spacing: 4) {
                     StandingRow(member: member)
@@ -61,7 +95,7 @@ struct CircleDetailView: View {
             }
         }
         .id(segment)
-        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: segment)
+        .animation(.auraStandard, value: segment)
     }
 
     private func load(force: Bool = false) async {

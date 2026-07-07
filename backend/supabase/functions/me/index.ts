@@ -33,8 +33,15 @@ app.patch('/', async (c) => {
   for (const field of PATCHABLE_FIELDS) {
     if (field in body) patch[field] = body[field]
   }
+  if ('orb_hue' in body) {
+    const hue = body.orb_hue
+    if (typeof hue !== 'number' || !Number.isInteger(hue) || hue < 0 || hue >= 360) {
+      return errorResponse(400, 'invalid_orb_hue', 'orb_hue must be an integer in [0, 360).')
+    }
+    patch.orb_hue = hue
+  }
   if (Object.keys(patch).length === 0) {
-    return errorResponse(400, 'empty_patch', `Provide at least one of: ${PATCHABLE_FIELDS.join(', ')}.`)
+    return errorResponse(400, 'empty_patch', `Provide at least one of: ${PATCHABLE_FIELDS.join(', ')}, orb_hue.`)
   }
 
   const supabase = createUserClient(c.req.raw)
@@ -115,6 +122,114 @@ app.get('/trophies', async (c) => {
   if (error) return errorResponse(400, 'query_failed', error.message)
 
   return json({ catalog: TROPHY_CATALOG, earned: data ?? [] })
+})
+
+/** Monday-anchored week window, `weeksAgo` weeks back from the current week. */
+function mondayAnchoredWeek(weeksAgo: number): { start: Date; end: Date } {
+  const now = new Date()
+  const day = (now.getUTCDay() + 6) % 7 // 0 = Monday
+  const thisMonday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - day))
+  const start = new Date(thisMonday.getTime() - weeksAgo * 7 * 24 * 3600 * 1000)
+  const end = new Date(start.getTime() + 7 * 24 * 3600 * 1000)
+  return { start, end }
+}
+
+function isoWeekNumber(date: Date): number {
+  const jan1 = new Date(Date.UTC(date.getUTCFullYear(), 0, 1))
+  return Math.ceil(((date.getTime() - jan1.getTime()) / 86400000 + jan1.getUTCDay() + 1) / 7)
+}
+
+// GET /me/recap?weeks_ago=N — the personal weekly recap (arena-pulse-plan.md
+// §12 fix: recaps are individual, not gated behind circle membership). A
+// circle rank is included as bonus data ONLY for the current week and ONLY
+// if the caller happens to be in one with an active season — never required
+// to view a recap.
+app.get('/recap', async (c) => {
+  const userId = await getAuthedUserId(c.req.raw)
+  if (!userId) return unauthorized()
+  const supabase = createUserClient(c.req.raw)
+
+  const weeksAgo = Math.max(0, parseInt(c.req.query('weeks_ago') ?? '0', 10) || 0)
+  const { start, end } = mondayAnchoredWeek(weeksAgo)
+  const startStr = start.toISOString().slice(0, 10)
+  const lastDay = new Date(end.getTime() - 24 * 3600 * 1000)
+  const endStr = lastDay.toISOString().slice(0, 10)
+
+  const [auraRows, sleepRows, earlier] = await Promise.all([
+    supabase.from('aura_scores').select('score')
+      .eq('user_id', userId).gte('local_date', startStr).lte('local_date', endStr),
+    supabase.from('daily_scores').select('raw_value')
+      .eq('user_id', userId).eq('category', 'sleep')
+      .gte('local_date', startStr).lte('local_date', endStr),
+    supabase.from('aura_scores').select('id', { count: 'exact', head: true })
+      .eq('user_id', userId).lt('local_date', startStr),
+  ])
+
+  const auraTotal = (auraRows.data ?? []).reduce((sum, r) => sum + r.score, 0)
+  const sleepValues = (sleepRows.data ?? []).map((r) => Number(r.raw_value))
+  const avgSleepSeconds = sleepValues.length > 0
+    ? Math.round(sleepValues.reduce((a, b) => a + b, 0) / sleepValues.length)
+    : null
+
+  // Consecutive-day streak ending at the window's last day (today, for the
+  // current week, since it hasn't finished yet).
+  const asOfStr = weeksAgo === 0 ? new Date().toISOString().slice(0, 10) : endStr
+  const { data: streakRows } = await supabase
+    .from('aura_scores').select('local_date')
+    .eq('user_id', userId).lte('local_date', asOfStr)
+    .order('local_date', { ascending: false }).limit(60)
+  const dates = (streakRows ?? []).map((r) => r.local_date as string)
+  let streak = 0
+  if (dates.length > 0) {
+    const newest = new Date(`${dates[0]}T00:00:00Z`)
+    const gap = (new Date(`${asOfStr}T00:00:00Z`).getTime() - newest.getTime()) / 86400000
+    if (gap < 2.5) {
+      streak = 1
+      for (let i = 1; i < dates.length; i++) {
+        const expected = new Date(newest.getTime() - i * 24 * 3600 * 1000).toISOString().slice(0, 10)
+        if (dates[i] === expected) streak++
+        else break
+      }
+    }
+  }
+
+  let rank: number | null = null
+  let leagueName: string | null = null
+  if (weeksAgo === 0) {
+    const { data: memberships } = await supabase
+      .from('league_members').select('league_id').eq('user_id', userId).limit(1)
+    const leagueId = memberships?.[0]?.league_id
+    if (leagueId) {
+      const { data: season } = await supabase
+        .from('seasons').select('*').eq('league_id', leagueId).eq('status', 'active')
+        .order('starts_at', { ascending: false }).limit(1).maybeSingle()
+      if (season) {
+        await supabase.rpc('recompute_standings', { p_league_id: leagueId, p_season_id: season.id })
+        const [{ data: mine }, { data: league }] = await Promise.all([
+          supabase.from('standings').select('rank')
+            .eq('season_id', season.id).eq('user_id', userId).maybeSingle(),
+          supabase.from('leagues').select('name').eq('id', leagueId).maybeSingle(),
+        ])
+        rank = mine?.rank ?? null
+        leagueName = league?.name ?? null
+      }
+    }
+  }
+
+  return json({
+    weeks_ago: weeksAgo,
+    week_number: isoWeekNumber(start),
+    starts_at: start.toISOString(),
+    ends_at: lastDay.toISOString(),
+    has_earlier: (earlier.count ?? 0) > 0,
+    me: {
+      aura_total: auraTotal,
+      rank,
+      league_name: leagueName,
+      streak_days: streak,
+      avg_sleep_seconds: avgSleepSeconds,
+    },
+  })
 })
 
 app.delete('/', async (c) => {

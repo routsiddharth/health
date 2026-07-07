@@ -24,7 +24,7 @@ struct TrophyCaseView: View {
                 HStack(spacing: 10) {
                     Text("🔥")
                     Text(trophyCase.streakLine)
-                        .font(.hanken(.extraBold, 14, relativeTo: .subheadline))
+                        .font(.rounded(.heavy, 15, relativeTo: .subheadline))
                 }
                 .foregroundStyle(Aura.goldInk)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -44,7 +44,7 @@ struct TrophyCaseView: View {
                             .animation(
                                 reduceMotion
                                     ? nil
-                                    : .spring(response: 0.45, dampingFraction: 0.75)
+                                    : .auraBouncy
                                         .delay(0.04 * Double(index)),
                                 value: shown
                             )
@@ -72,7 +72,7 @@ struct TrophyTile: View {
             Text(trophy.emoji)
                 .font(.system(size: 31))
             Text(trophy.name)
-                .font(.hanken(.extraBold, 11, relativeTo: .caption))
+                .font(.rounded(.heavy, 11, relativeTo: .caption))
                 .foregroundStyle(Aura.ink)
                 .multilineTextAlignment(.center)
                 .lineSpacing(1)
@@ -84,7 +84,7 @@ struct TrophyTile: View {
         .overlay(alignment: .topTrailing) {
             if trophy.isNew {
                 Text("NEW")
-                    .font(.hanken(.extraBold, 8, relativeTo: .caption2))
+                    .font(.rounded(.heavy, 10, relativeTo: .caption2))
                     .kerning(0.3)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)

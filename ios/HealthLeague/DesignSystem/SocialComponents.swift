@@ -10,31 +10,31 @@ struct StandingRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Text("\(member.rank)")
-                .font(.hanken(.extraBold, 14, relativeTo: .footnote))
+                .font(.rounded(.heavy, 13, relativeTo: .footnote))
                 .foregroundStyle(member.isMe ? Aura.terra : Aura.muted)
                 .frame(width: 16)
                 .monospacedDigit()
 
-            InitialAvatar(initial: member.initial, palette: member.palette)
+            Orb(hue: member.hue, size: Orb.Size.row, initials: member.initial)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(member.name)
-                    .font(.hanken(.extraBold, 14.5, relativeTo: .body))
+                    .font(.rounded(.heavy, 15, relativeTo: .body))
                     .foregroundStyle(Aura.ink)
                 Text(member.subtitle)
-                    .font(.hanken(.semiBold, 11.5, relativeTo: .caption))
+                    .font(.rounded(.semibold, 11, relativeTo: .caption))
                     .foregroundStyle(Aura.muted)
             }
 
             Spacer()
 
             Text(member.score)
-                .font(.hanken(.extraBold, 17, relativeTo: .body))
+                .font(.rounded(.heavy, 17, relativeTo: .body))
                 .foregroundStyle(member.isMe ? Aura.terra : Aura.ink)
                 .monospacedDigit()
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 13)
+        .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: Aura.Radius.card, style: .continuous)
                 .fill(rowFill)
@@ -89,7 +89,7 @@ struct EmptyState: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
             Text(subtitle)
-                .font(.hanken(.medium, 13.5, relativeTo: .footnote))
+                .font(.rounded(.medium, 13, relativeTo: .footnote))
                 .foregroundStyle(Aura.inkWarm)
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
@@ -102,7 +102,7 @@ struct EmptyState: View {
             if let ghostTitle, let onGhost {
                 Button(action: onGhost) {
                     Text(ghostTitle)
-                        .font(.hanken(.bold, 13, relativeTo: .footnote))
+                        .font(.rounded(.bold, 13, relativeTo: .footnote))
                         .foregroundStyle(Aura.muted)
                 }
                 .buttonStyle(.tapScale)
@@ -130,13 +130,13 @@ struct SegmentedTriple: View {
                 Button {
                     guard selection != index else { return }
                     Haptics.light()
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    withAnimation(.auraSnappy) {
                         selection = index
                     }
                 } label: {
                     HStack(spacing: 5) {
                         Text(options[index])
-                            .font(.hanken(.bold, 12.5, relativeTo: .subheadline))
+                            .font(.rounded(.bold, 12, relativeTo: .subheadline))
                         if index < badges.count, badges[index] > 0 {
                             CountBadge(count: badges[index])
                         }
@@ -171,7 +171,7 @@ struct CountBadge: View {
 
     var body: some View {
         Text("\(count)")
-            .font(.hanken(.extraBold, 10.5, relativeTo: .caption2))
+            .font(.rounded(.heavy, 10, relativeTo: .caption2))
             .foregroundStyle(.white)
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
@@ -197,7 +197,7 @@ struct AvatarStack: View {
             }
             if people.count > maxShown {
                 Text("+\(people.count - maxShown)")
-                    .font(.hanken(.extraBold, size * 0.34, relativeTo: .caption2))
+                    .font(.rounded(.heavy, size * 0.34, relativeTo: .caption2))
                     .foregroundStyle(Aura.muted)
                     .frame(width: size, height: size)
                     .background(Circle().fill(Aura.card).overlay(Circle().strokeBorder(Aura.bg, lineWidth: 2)))
@@ -221,7 +221,7 @@ struct MovementBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.hanken(.extraBold, 10, relativeTo: .caption2))
+            .font(.rounded(.heavy, 10, relativeTo: .caption2))
             .foregroundStyle(color)
             .accessibilityLabel(accessibilityLabel)
     }
@@ -263,10 +263,10 @@ struct ChallengeHero: View {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Challenge a friend")
-                        .font(.hanken(.extraBold, 16, relativeTo: .headline))
+                        .font(.rounded(.heavy, 17, relativeTo: .headline))
                         .foregroundStyle(.white)
                     Text("A 1v1 beats any leaderboard invite")
-                        .font(.hanken(.semiBold, 12, relativeTo: .footnote))
+                        .font(.rounded(.semibold, 12, relativeTo: .footnote))
                         .foregroundStyle(.white.opacity(0.72))
                 }
                 Spacer()
@@ -285,59 +285,84 @@ struct ChallengeHero: View {
 
 // MARK: - ComparisonBar
 
-/// Centered two-sided duel dimension bar — you fill from center-left in
-/// terracotta, rival fill from center-right in periwinkle.
+/// Mirrored duel-dimension bar — both sides grow out from the center
+/// spine in each player's identity color; the losing side recedes.
 struct ComparisonBar: View {
     var label: String
     var mine: Int
     var theirs: Int
     var maxValue: Int = 100
+    var mineColor: Color = Aura.terra
+    var theirsColor: Color = Aura.sleep
+    var appearDelay: Double = 0
+
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("\(mine)")
-                    .font(.hanken(.extraBold, 13, relativeTo: .footnote))
-                    .foregroundStyle(mine >= theirs ? Aura.terra : Aura.muted)
+                    .font(.rounded(.heavy, 13, relativeTo: .footnote))
+                    .foregroundStyle(mine >= theirs ? mineColor : Aura.muted)
                     .monospacedDigit()
                 Spacer()
                 Text(label)
-                    .font(.hanken(.bold, 12, relativeTo: .footnote))
+                    .font(.rounded(.bold, 12, relativeTo: .footnote))
                     .foregroundStyle(Aura.ink)
                 Spacer()
                 Text("\(theirs)")
-                    .font(.hanken(.extraBold, 13, relativeTo: .footnote))
-                    .foregroundStyle(theirs > mine ? Aura.sleep : Aura.muted)
+                    .font(.rounded(.heavy, 13, relativeTo: .footnote))
+                    .foregroundStyle(theirs > mine ? theirsColor : Aura.muted)
                     .monospacedDigit()
             }
 
             GeometryReader { geo in
                 let halfWidth = geo.size.width / 2
-                let mineFrac = min(1, Double(mine) / Double(max(maxValue, 1)))
-                let theirsFrac = min(1, Double(theirs) / Double(max(maxValue, 1)))
+                let mineFrac = shown ? min(1, Double(mine) / Double(max(maxValue, 1))) : 0
+                let theirsFrac = shown ? min(1, Double(theirs) / Double(max(maxValue, 1))) : 0
 
                 ZStack {
                     Capsule().fill(Aura.ink.opacity(0.06))
 
                     HStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        Capsule()
-                            .fill(Aura.terra)
+                        // My half — the bar grows out of the spine, leftward.
+                        ZStack(alignment: .trailing) {
+                            Color.clear
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: 4, bottomLeadingRadius: 4,
+                                bottomTrailingRadius: 0, topTrailingRadius: 0,
+                                style: .continuous
+                            )
+                            .fill(mineColor.opacity(mine >= theirs ? 1 : 0.4))
                             .frame(width: halfWidth * mineFrac)
-                    }
-                    HStack(spacing: 0) {
-                        Capsule()
-                            .fill(Aura.sleep)
+                        }
+                        // Their half — grows out of the spine, rightward.
+                        ZStack(alignment: .leading) {
+                            Color.clear
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: 0, bottomLeadingRadius: 0,
+                                bottomTrailingRadius: 4, topTrailingRadius: 4,
+                                style: .continuous
+                            )
+                            .fill(theirsColor.opacity(theirs > mine ? 1 : 0.4))
                             .frame(width: halfWidth * theirsFrac)
-                        Spacer(minLength: 0)
+                        }
                     }
 
-                    Rectangle().fill(Aura.line).frame(width: 1)
+                    Rectangle().fill(Aura.ink.opacity(0.22)).frame(width: 1.5)
                 }
             }
-            .frame(height: 7)
+            .frame(height: 8)
+        }
+        .onAppear {
+            if reduceMotion {
+                shown = true
+            } else {
+                withAnimation(.auraGentle.delay(appearDelay)) { shown = true }
+            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label): You \(mine), them \(theirs) — \(mine >= theirs ? "you win" : "you're behind")")
+        .accessibilityLabel("\(label): You \(mine), them \(theirs) — \(mine >= theirs ? "you win" : "you\'re behind")")
     }
 }

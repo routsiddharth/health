@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// The live `APIClient`. Composes real backend data where endpoints exist and
 /// delegates everything else to the mock — this file is the single place that
@@ -72,19 +73,13 @@ struct LiveAPIClient: APIClient {
         return detail
     }
 
-    func duelState() async throws -> DuelState {
-        async let challenges = backend.listChallenges(status: "active")
-        async let me = backend.getMe()
-        return try await Mapping.duelState(challenge: challenges.first, myID: me.id)
-    }
-
     func chatThread() async throws -> ChatThread {
         try await fallback.chatThread() // stays mock (no chat backend planned)
     }
 
     func circleStandings() async throws -> CircleStandings {
         guard let league = try await backend.listLeagues().first else {
-            return CircleStandings(clubLine: "No circle yet", thisWeek: [], allTime: [])
+            return CircleStandings(clubLine: "No circle yet", dayLabels: [], thisWeek: [], allTime: [])
         }
         return Mapping.circleStandings(try await backend.getStandings(leagueID: league.id))
     }
@@ -109,24 +104,52 @@ struct LiveAPIClient: APIClient {
         return try await Mapping.profile(user: user, stats: stats, league: league, myRank: myRank, trend: trend)
     }
 
+    func updateOrbHue(_ hue: Int) async throws {
+        try await backend.patchMe(UserPatchDTO(orbHue: hue))
+    }
+
+    // Only the two score-eligible sources are surfaced here — the app never
+    // presents WHOOP/Oura/Google Fit as scoring inputs (data-source-and-
+    // scoring-plan.md §2, §9).
+    private static let scoreEligibleSources: [(source: String, emoji: String, name: String, subtitle: String, tint: Color)] = [
+        ("apple_health", "❤️", "Apple Health", "Sleep, activity, heart, recovery", Aura.SourceTint.appleHealth),
+        ("screen_time", "📱", "Screen Time", "Daily digital load", Aura.SourceTint.screenTime),
+    ]
+
+    func connections() async throws -> [DataSource] {
+        let rows = try await backend.listConnections()
+        let statusBySource = Dictionary(uniqueKeysWithValues: rows.map { ($0.source, $0.status) })
+        return Self.scoreEligibleSources.map { entry in
+            DataSource(
+                emoji: entry.emoji, name: entry.name, subtitle: entry.subtitle, tint: entry.tint,
+                status: .toggleable(statusBySource[entry.source] == "connected")
+            )
+        }
+    }
+
+    func setSourceConnected(_ source: String, connected: Bool) async throws {
+        if connected {
+            try await backend.connectSource(source)
+        } else {
+            try await backend.disconnectSource(source)
+        }
+    }
+
+    func deleteAccount() async throws {
+        try await backend.deleteMe()
+    }
+
     func trophyCase() async throws -> TrophyCase {
         async let trophies = backend.getMeTrophies()
         async let stats = backend.getMeStats()
         return try await Mapping.trophyCase(trophies, streak: stats.streak)
     }
 
-    func weeklyRecap() async throws -> WeeklyRecap {
-        guard let league = try await backend.listLeagues().first else {
-            // No circle: recap is a league feature — reuse the empty shape.
-            return WeeklyRecap(
-                kicker: "No circle yet",
-                headline: "Join a circle to get\nweekly recaps.",
-                stats: []
-            )
-        }
-        let standings = try await backend.getStandings(leagueID: league.id)
-        let recap = try await backend.getRecap(seasonID: standings.season.id)
-        return Mapping.weeklyRecap(recap)
+    func weeklyRecap(weeksAgo: Int) async throws -> WeeklyRecap {
+        async let recap = backend.getMyRecap(weeksAgo: weeksAgo)
+        async let me = backend.getMe()
+        let myProfile = try await me
+        return try await Mapping.myWeeklyRecap(recap, orbHue: myProfile.orbHue ?? 214)
     }
 
     func inviteInfo() async throws -> InviteInfo {
@@ -204,6 +227,10 @@ struct LiveAPIClient: APIClient {
     func challenge(userID: String) async throws -> String {
         guard let id = UUID(uuidString: userID) else { throw APIError.decoding("bad user id") }
         return try await backend.createChallenge(opponentID: id).id.uuidString
+    }
+
+    func createCircle(name: String) async throws -> String {
+        try await backend.createLeague(name: name).id.uuidString
     }
 
     // MARK: Pulse (Stage 2)

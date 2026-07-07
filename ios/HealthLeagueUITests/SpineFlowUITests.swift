@@ -61,15 +61,23 @@ final class SpineFlowUITests: XCTestCase {
         let mealCTA = app.staticTexts["Log a meal"]
         XCTAssertTrue(mealCTA.waitForExistence(timeout: 10), "Timeline should render (meal CTA present)")
 
-        // -- Arena tab (Duels segment default): fresh user has no challenge
-        //    and no friends → the brand-new-fallback empty state, and
-        //    Invite mints a real code from POST /invites.
+        // -- Arena tab (Duels segment default): the ChallengeHero always
+        //    renders, unconditionally. (Deliberately NOT asserting an empty
+        //    suggested-rivals list here: suggested_rivals() matches ANY
+        //    same-source user by design — "Also on Apple Health" is a real
+        //    discovery mechanism, not a bug — so a from-scratch account can
+        //    legitimately see a suggestion if another apple_health-connected
+        //    account exists in the stack, e.g. from a sibling UI test. Route
+        //    through People·Find instead, which always offers "Invite from
+        //    contacts" regardless of whether suggestions are present.)
         app.buttons["Arena"].firstMatch.tap()
         let challengeHero = app.staticTexts["Challenge a friend"]
         XCTAssertTrue(challengeHero.waitForExistence(timeout: 15), "Arena·Duels should always show the ChallengeHero")
-        let emptyState = app.staticTexts["No suggestions yet"]
-        XCTAssertTrue(emptyState.waitForExistence(timeout: 15), "Live Arena should show the brand-new-fallback empty state")
-        app.buttons["Invite from contacts"].firstMatch.tap()
+        challengeHero.tap()
+
+        let inviteFromContacts = app.buttons["Invite from contacts"]
+        XCTAssertTrue(inviteFromContacts.waitForExistence(timeout: 15), "People·Find should always offer Invite from contacts")
+        inviteFromContacts.tap()
         let realCode = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "healthleague.app/i/")
         ).firstMatch

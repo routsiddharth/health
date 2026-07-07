@@ -60,13 +60,13 @@ struct MealLogView: View {
             HStack(spacing: 5) {
                 Text(detecting ? "✨ Detecting…" : (analysis?.detectionLine ?? "✨ Detecting…"))
             }
-            .font(.hanken(.extraBold, 11, relativeTo: .caption))
+            .font(.rounded(.heavy, 11, relativeTo: .caption))
             .kerning(0.3)
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(Capsule().fill(Aura.ink.opacity(0.6)))
-            .padding(14)
+            .padding(16)
             .animation(.easeInOut(duration: 0.2), value: detecting)
         }
         .overlay(alignment: .topTrailing) {
@@ -81,7 +81,7 @@ struct MealLogView: View {
                     .background(Circle().fill(.white.opacity(0.92)))
             }
             .buttonStyle(.tapScale)
-            .padding(14)
+            .padding(16)
             .accessibilityLabel("Retake photo")
         }
         .accessibilityElement(children: .contain)
@@ -94,9 +94,9 @@ struct MealLogView: View {
         FlowLayout(spacing: 8) {
             ForEach((analysis?.items ?? []) + extraItems, id: \.self) { item in
                 Text(item)
-                    .font(.hanken(.bold, 12.5, relativeTo: .footnote))
+                    .font(.rounded(.bold, 12, relativeTo: .footnote))
                     .foregroundStyle(Aura.ink)
-                    .padding(.horizontal, 13)
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(
                         Capsule()
@@ -108,14 +108,14 @@ struct MealLogView: View {
 
             Button {
                 Haptics.soft()
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                withAnimation(.auraSnappy) {
                     extraItems.append("Lemon")
                 }
             } label: {
                 Text("+ add item")
-                    .font(.hanken(.bold, 12.5, relativeTo: .footnote))
+                    .font(.rounded(.bold, 12, relativeTo: .footnote))
                     .foregroundStyle(Aura.terra)
-                    .padding(.horizontal, 13)
+                    .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .background(
                         Capsule()
@@ -133,12 +133,12 @@ struct MealLogView: View {
         Button {
             guard !added else { return }
             Haptics.success()
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+            withAnimation(.auraBouncy) {
                 added = true
             }
         } label: {
             Text(added ? "✓ Added to today" : "Add to today")
-                .font(.hanken(.extraBold, 15, relativeTo: .body))
+                .font(.rounded(.heavy, 15, relativeTo: .body))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
@@ -156,7 +156,7 @@ struct MealLogView: View {
         withAnimation { detecting = true }
         // Stubbed analyzer — see Core/Meal/MealAnalyzer.swift
         let result = try? await store.mealAnalyzer.analyze(nil)
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+        withAnimation(.auraStandard) {
             analysis = result
             detecting = false
         }

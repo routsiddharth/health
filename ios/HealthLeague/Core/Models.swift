@@ -74,20 +74,6 @@ struct SleepDetail {
 
 // MARK: - Duel
 
-struct DuelState {
-    var opponentName: String
-    var opponentInitial: String
-    var opponentPalette: AvatarPalette
-    var kickerLine: String         // "Day 3 of 7 · pride only"
-    var myScore: Int
-    var opponentScore: Int
-    var categories: [DuelCategory]
-    var unreadLine: String         // "Jordan sent a message"
-    /// False when live and no active challenge exists — DuelView shows the
-    /// invite-a-rival empty state instead. Mock data is always true.
-    var hasOpponent: Bool = true
-}
-
 struct DuelCategory: Identifiable {
     let id = UUID()
     var name: String
@@ -121,7 +107,10 @@ struct CircleMember: Identifiable {
     var subtitle: String
     var score: String
     var isMe: Bool = false
-    var palette: AvatarPalette
+    /// Identity hue for the member's orb.
+    var hue: Double
+    /// Cumulative aura per scored day this week — the race chart line.
+    var series: [Double] = []
     /// Rank change since the last recompute — `nil` when unknown (e.g. mock
     /// data / a first-ever standings row). Drives `MovementBadge`.
     var delta: Int? = nil
@@ -129,6 +118,8 @@ struct CircleMember: Identifiable {
 
 struct CircleStandings {
     var clubLine: String           // "Recovery Club · week 14"
+    /// Weekday tick labels for the race chart ("M","T",…), oldest first.
+    var dayLabels: [String]
     var thisWeek: [CircleMember]
     var allTime: [CircleMember]
 }
@@ -139,7 +130,10 @@ struct UserProfile {
     var name: String
     var initial: String
     var orbHue: Double = 214
-    var clubLine: String           // "Recovery Club · Rank #1"
+    /// "Recovery Club · Rank #1" — `nil` when not in a circle. Circles are
+    /// optional, not load-bearing, so absence stays silent rather than
+    /// announcing itself (no "No circle yet").
+    var clubLine: String?
     var streak: Int
     var duelsWon: Int
     var trophies: Int
@@ -164,10 +158,20 @@ struct TrophyCase {
     var trophies: [Trophy]
 }
 
+/// The personal weekly recap (arena-pulse-plan.md §12 fix) — always
+/// viewable, never gated behind circle membership. `rank`/`leagueName` are
+/// bonus data that only ever appear for the current week.
 struct WeeklyRecap {
-    var kicker: String             // "Week 14 · privacy-safe"
-    var headline: String           // "You out-rested the whole circle."
-    var stats: [StatStrip.Item]
+    var weeksAgo: Int
+    var weekRangeLabel: String     // "JUL 2 – JUL 8"
+    var hasEarlier: Bool
+    var headline: String           // "Building momentum."
+    var auraTotal: Int
+    var streakDays: Int
+    var avgSleepLabel: String      // "7h 41m" or "—"
+    var rank: Int?
+    var leagueName: String?
+    var orbHue: Double
 }
 
 // MARK: - Invite
@@ -177,7 +181,8 @@ struct InviteContact: Identifiable {
     var initial: String
     var name: String
     var subtitle: String
-    var palette: AvatarPalette
+    /// Identity hue for the contact's orb (derived — contacts aren't users yet).
+    var hue: Double
 }
 
 struct InviteInfo {
@@ -263,10 +268,18 @@ struct DuelDetailVM {
     var kickerLine: String
     var myScore: Int
     var opponentScore: Int
-    /// Cumulative gap per scored day, oldest first — feeds `Sparkline`.
-    var series: [Double]
+    /// Cumulative totals per scored day, oldest first — feeds the duel's
+    /// overlaid `AuraChart` and its scrub readout.
+    var series: [DuelSeriesPoint]
     var categories: [DuelCategory]
     var canChat: Bool
+}
+
+struct DuelSeriesPoint {
+    var dayLabel: String    // "M" — chart tick
+    var dayName: String     // "Monday" — scrub readout
+    var mine: Double        // my cumulative total that day
+    var theirs: Double
 }
 
 // MARK: - Circle detail (arena-pulse-plan.md §4.2) — reuses CircleStandings/
@@ -315,6 +328,7 @@ struct PulsePostVM: Identifiable {
     var relativeTime: String
     var kind: String   // aura, category, duel, trophy, streak, text
     var body: String?
+    /// "aura" or a category name — drives the metric block's accent color.
     var metricLabel: String?
     var metricValue: Int?
     var sparkline: [Double]?

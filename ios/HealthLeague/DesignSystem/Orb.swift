@@ -1,14 +1,38 @@
 import SwiftUI
 
-/// The Aura orb — the app's signature identity primitive, ported from the
+/// The Aura orb — the app's signature identity primitive, grown from the
 /// canonical `aura-orb.js` spec (root of the repo): ONE stored `hue` per
 /// user drives every personal orb via tonal aurora gradients (light bloom →
-/// mid highlight → body → deep base, all at that single hue). `initials` or
-/// `value` render inside; `shape: .fill` fills the parent box instead of a
-/// fixed circle (profile headers, share-card fills); `animate` is a slow
-/// drift, hero-only — honors Reduce Motion by holding still.
+/// mid highlight → body → deep base, all at that single hue).
+///
+/// With `animate: true` the orb is a living organism, layered from three
+/// incommensurate rhythms so it never visibly loops:
+///  - a ~4.6s **breath** — scale, halo bloom, and shadow all inhale/exhale
+///    together (inhale slower than exhale, like a real breath);
+///  - slow **aurora weather** — the internal gradient centers orbit on
+///    independent 11–29s periods, so the color mass inside drifts;
+///  - the original 16s **drift** — a gentle whole-body sway.
+/// On first appearance an **arrival bloom** flares the halo and settles
+/// into the breath (timed to match the score count-up). All of it honors
+/// Reduce Motion by holding perfectly still.
 struct Orb: View {
     enum Shape { case orb, fill }
+
+    /// Semantic sizes — the same concept renders at the same size everywhere.
+    enum Size {
+        /// Inline presence — comment rows, chat headers, compact chrome.
+        static let inline: CGFloat = 32
+        /// List-row / feed-author avatar.
+        static let row: CGFloat = 40
+        /// Screen-header presence (Today greeting).
+        static let header: CGFloat = 44
+        /// Duel-card score orbs.
+        static let duel: CGFloat = 68
+        /// Face-off / detail-hero orbs.
+        static let faceOff: CGFloat = 100
+        /// The Today hero.
+        static let hero: CGFloat = 176
+    }
 
     /// Pre-hue-parity convenience: `.live`/`.dim` map to a default hue so
     /// existing call sites (Today hero, Duel face-off) keep compiling
@@ -26,27 +50,44 @@ struct Orb: View {
     var label: String? = nil
     var style: Style = .live
     var shape: Shape = .orb
-    /// Slow living drift — hero orbs only (aura-orb.js `[animate]`).
+    /// The living organism — hero orbs only.
     var animate: Bool = false
+    /// Squish-on-touch with a haptic — opt in for hero orbs that aren't
+    /// already inside a Button.
+    var interactive: Bool = false
     /// Animate the value counting up on first appearance.
     var countUp: Bool = false
+    /// Breath period in seconds — slightly faster reads as urgency (a duel's
+    /// trailing side), slower as calm. Default is a resting breath.
+    var breathPeriod: Double = 4.6
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appearedAt: Date?
+    @State private var isPressed = false
 
     private var resolvedHue: Double { hue ?? (style == .live ? 18 : 252) }
     private var isDimmed: Bool { hue == nil && style == .dim }
+    private var isAlive: Bool { animate && !reduceMotion }
 
     var body: some View {
         ZStack {
-            if reduceMotion || !animate {
-                sphere
-            } else {
+            if isAlive {
                 TimelineView(.animation) { context in
                     let t = context.date.timeIntervalSinceReferenceDate
-                    sphere
-                        .scaleEffect(driftScale(at: t))
+                    let arrival = arrivalBoost(at: context.date)
+                    let breath = breathCurve(at: t)
+
+                    sphere(time: t, breath: breath)
+                        .background {
+                            // Background so the halo's larger footprint
+                            // never inflates the orb's own layout.
+                            halo(breath: breath, arrival: arrival)
+                        }
+                        .scaleEffect(driftScale(at: t) * (1 + 0.028 * breath))
                         .offset(driftOffset(at: t))
                 }
+            } else {
+                sphere(time: nil, breath: 0)
             }
 
             if value != nil || initials != nil {
@@ -59,11 +100,11 @@ struct Orb: View {
                         )
                     } else if let initials {
                         Text(String(initials.prefix(2)).uppercased())
-                            .font(.hanken(.extraBold, size * 0.36, relativeTo: .headline))
+                            .font(.rounded(.heavy, size * 0.36, relativeTo: .headline))
                     }
                     if let label, value != nil {
                         Text(label.uppercased())
-                            .font(.hanken(.extraBold, 9.5, relativeTo: .caption2))
+                            .font(.rounded(.heavy, 10, relativeTo: .caption2))
                             .kerning(1.9)
                             .opacity(0.92)
                     }
@@ -74,6 +115,10 @@ struct Orb: View {
         }
         .frame(width: fixedSize, height: fixedSize)
         .frame(maxWidth: expandsToFill ? .infinity : nil, maxHeight: expandsToFill ? .infinity : nil)
+        .scaleEffect(isPressed ? 0.94 : 1)
+        .animation(isPressed ? .auraSnappy : .auraBouncy, value: isPressed)
+        .gesture(interactive ? pressGesture : nil)
+        .onAppear { if appearedAt == nil { appearedAt = Date() } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
@@ -81,25 +126,56 @@ struct Orb: View {
     private var expandsToFill: Bool { shape == .fill }
     private var fixedSize: CGFloat? { shape == .fill ? nil : size }
 
+    // MARK: Touch
+
+    private var pressGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                if !isPressed {
+                    isPressed = true
+                    Haptics.soft()
+                }
+            }
+            .onEnded { _ in
+                isPressed = false
+                Haptics.light()
+            }
+    }
+
     // MARK: Sphere
 
     @ViewBuilder
-    private var sphere: some View {
+    private func sphere(time: TimeInterval?, breath: Double) -> some View {
         let shapeView: AnyShape = shape == .fill
             ? AnyShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             : AnyShape(Circle())
 
         shapeView
             .fill(bodyGradient)
-            .overlay(bloom)
-            .overlay(specular)
+            .overlay(bloom(time: time))
+            .overlay(specular(time: time))
             .clipShape(shapeView)
             .saturation(isDimmed ? 0.55 : 1)
             .opacity(isDimmed ? 0.9 : 1)
             .shadow(
-                color: tone(hueOffset: 0, saturation: 0.5, lightness: 0.45).opacity(isDimmed ? 0.22 : 0.42),
-                radius: size * 0.17, y: size * 0.11
+                color: tone(hueOffset: 0, saturation: 0.5, lightness: 0.45)
+                    .opacity((isDimmed ? 0.22 : 0.42) - 0.07 * breath),
+                radius: size * 0.17 * (1 + 0.22 * breath), y: size * 0.11
             )
+    }
+
+    /// Soft light spilling past the rim — only alive orbs cast it. Blooms
+    /// with each inhale, flares briefly on arrival.
+    private func halo(breath: Double, arrival: Double) -> some View {
+        RadialGradient(
+            stops: [
+                .init(color: tone(hueOffset: -2, saturation: 0.7, lightness: 0.62)
+                    .opacity(0.16 + 0.13 * breath + 0.28 * arrival), location: 0.55),
+                .init(color: .clear, location: 1),
+            ],
+            center: .center, startRadius: size * 0.30, endRadius: size * (0.66 + 0.05 * breath + 0.10 * arrival)
+        )
+        .frame(width: size * 1.6, height: size * 1.6)
     }
 
     /// Body → deep base — CSS `radial-gradient(circle at 42% 34%, body, deep 96%)`.
@@ -114,42 +190,98 @@ struct Orb: View {
     private var deepColor: Color { tone(hueOffset: 6, saturation: 0.64, lightness: 0.34) }
 
     /// The layered "aurora" bloom — light top-left, a soft mid highlight,
-    /// and a deep pool at the base — CSS `.field`'s stacked radial-gradients.
-    private var bloom: some View {
-        ZStack {
+    /// and a deep pool at the base. When `time` flows, the three centers
+    /// orbit on incommensurate periods: internal weather, never a loop.
+    private func bloom(time: TimeInterval?) -> some View {
+        let t = time ?? 0
+        let c1 = UnitPoint(
+            x: 0.34 + 0.05 * sin(t * .tau / 19),
+            y: 0.26 + 0.04 * cos(t * .tau / 23)
+        )
+        let c2 = UnitPoint(
+            x: 0.62 + 0.06 * cos(t * .tau / 17),
+            y: 0.42 + 0.05 * sin(t * .tau / 13)
+        )
+        let c3 = UnitPoint(
+            x: 0.50 + 0.05 * sin(t * .tau / 29),
+            y: 1.10
+        )
+        return ZStack {
             RadialGradient(
                 stops: [
                     .init(color: tone(hueOffset: -4, saturation: 0.62, lightness: 0.86), location: 0),
                     .init(color: .clear, location: 0.62),
                 ],
-                center: UnitPoint(x: 0.34, y: 0.26), startRadius: 0, endRadius: max(size, 200) * 0.5
+                center: c1, startRadius: 0, endRadius: max(size, 200) * 0.5
             )
             RadialGradient(
                 stops: [
                     .init(color: tone(hueOffset: 3, saturation: 0.70, lightness: 0.72).opacity(0.9), location: 0),
                     .init(color: .clear, location: 0.6),
                 ],
-                center: UnitPoint(x: 0.62, y: 0.42), startRadius: 0, endRadius: max(size, 200) * 0.55
+                center: c2, startRadius: 0, endRadius: max(size, 200) * 0.55
             )
             RadialGradient(
                 stops: [
                     .init(color: deepColor.opacity(0.75), location: 0),
                     .init(color: .clear, location: 0.7),
                 ],
-                center: UnitPoint(x: 0.5, y: 1.1), startRadius: 0, endRadius: max(size, 200) * 0.85
+                center: c3, startRadius: 0, endRadius: max(size, 200) * 0.85
             )
         }
     }
 
-    /// Small bright specular so it reads as a lit sphere — CSS `.field::after`.
-    private var specular: some View {
-        RadialGradient(
+    /// Small bright specular so it reads as a lit sphere — drifts subtly
+    /// with the weather.
+    private func specular(time: TimeInterval?) -> some View {
+        let t = time ?? 0
+        let center = UnitPoint(
+            x: 0.32 + 0.02 * sin(t * .tau / 11),
+            y: 0.22 + 0.015 * cos(t * .tau / 7)
+        )
+        return RadialGradient(
             stops: [
                 .init(color: .white.opacity(0.55), location: 0),
                 .init(color: .clear, location: 0.72),
             ],
-            center: UnitPoint(x: 0.32, y: 0.22), startRadius: 0, endRadius: size * 0.34
+            center: center, startRadius: 0, endRadius: size * 0.34
         )
+    }
+
+    // MARK: Rhythms
+
+    /// Asymmetric breath — inhale over ~45% of the cycle, exhale over the
+    /// rest. Returns 0 (exhaled) … 1 (full inhale).
+    private func breathCurve(at t: TimeInterval) -> Double {
+        let phase = (t / breathPeriod).truncatingRemainder(dividingBy: 1)
+        let shaped = phase < 0.45
+            ? phase / 0.45 * 0.5
+            : 0.5 + (phase - 0.45) / 0.55 * 0.5
+        return 0.5 - 0.5 * cos(.tau * shaped)
+    }
+
+    /// Entrance flare: 1 → 0 over the first ~1.4s, matching the count-up.
+    private func arrivalBoost(at date: Date) -> Double {
+        guard let appearedAt else { return 0 }
+        let progress = date.timeIntervalSince(appearedAt) / 1.4
+        guard progress < 1 else { return 0 }
+        return pow(1 - progress, 2)
+    }
+
+    // MARK: Drift (aura-orb.js `@keyframes drift`, 16s ease-in-out alternate)
+
+    private func driftScale(at t: TimeInterval) -> CGFloat {
+        let phase = (t.truncatingRemainder(dividingBy: 16)) / 16 // 0...1
+        let eased = 0.5 - 0.5 * cos(.pi * 2 * phase) // 0...1 smooth loop
+        return 1.02 + 0.03 * CGFloat(eased)
+    }
+
+    private func driftOffset(at t: TimeInterval) -> CGSize {
+        let phase = (t.truncatingRemainder(dividingBy: 16)) / 16
+        let eased = 0.5 - 0.5 * cos(.pi * 2 * phase)
+        let dx = size * (-0.02 + 0.035 * CGFloat(eased))
+        let dy = size * (0.015 - 0.03 * CGFloat(eased))
+        return CGSize(width: dx, height: dy)
     }
 
     // MARK: Hue → color
@@ -178,22 +310,6 @@ struct Orb: View {
         return (hue(h + 1 / 3), hue(h), hue(h - 1 / 3))
     }
 
-    // MARK: Drift animation (aura-orb.js `@keyframes drift`, 16s ease-in-out alternate)
-
-    private func driftScale(at t: TimeInterval) -> CGFloat {
-        let phase = (t.truncatingRemainder(dividingBy: 16)) / 16 // 0...1
-        let eased = 0.5 - 0.5 * cos(.pi * 2 * phase) // 0...1 smooth loop
-        return 1.06 + 0.04 * CGFloat(eased)
-    }
-
-    private func driftOffset(at t: TimeInterval) -> CGSize {
-        let phase = (t.truncatingRemainder(dividingBy: 16)) / 16
-        let eased = 0.5 - 0.5 * cos(.pi * 2 * phase)
-        let dx = size * (-0.02 + 0.035 * CGFloat(eased))
-        let dy = size * (0.015 - 0.03 * CGFloat(eased))
-        return CGSize(width: dx, height: dy)
-    }
-
     private var accessibilityText: String {
         if let value {
             return "\(label ?? "score"), \(value)"
@@ -203,6 +319,10 @@ struct Orb: View {
         }
         return "Orb"
     }
+}
+
+private extension Double {
+    static let tau = 2 * Double.pi
 }
 
 // MARK: - Count-up score
@@ -243,7 +363,12 @@ struct CountUpText: View {
         guard let startedAt else { return 0 }
         let p = min(1, date.timeIntervalSince(startedAt) / duration)
         if p >= 1 {
-            Task { @MainActor in finished = true }
+            Task { @MainActor in
+                if !finished {
+                    finished = true
+                    Haptics.rigid()
+                }
+            }
             return target
         }
         let eased = 1 - pow(1 - p, 3)
@@ -251,13 +376,13 @@ struct CountUpText: View {
     }
 }
 
-#Preview("Orb — hue parity") {
+#Preview("Orb — alive") {
     ZStack {
         Aura.bg.ignoresSafeArea()
         VStack(spacing: 32) {
-            Orb(hue: 214, size: 160, value: 847, label: "Today's aura", animate: true, countUp: true)
+            Orb(hue: 214, size: Orb.Size.hero, value: 847, label: "Today's aura", animate: true, interactive: true, countUp: true)
             HStack(spacing: 28) {
-                Orb(hue: 214, size: 88, value: 847)
+                Orb(hue: 214, size: 88, value: 847, animate: true)
                 Orb(hue: 40, size: 88, value: 812)
                 Orb(hue: 300, size: 60, initials: "MK")
             }

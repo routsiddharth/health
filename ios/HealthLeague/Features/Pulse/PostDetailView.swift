@@ -38,7 +38,7 @@ struct PostDetailView: View {
             }
             if reported {
                 Text("Reported — thanks for flagging this.")
-                    .font(.hanken(.semiBold, 12, relativeTo: .footnote))
+                    .font(.rounded(.semibold, 12, relativeTo: .footnote))
                     .foregroundStyle(Aura.muted)
                     .padding(.bottom, 8)
             }
@@ -54,12 +54,12 @@ struct PostDetailView: View {
                     } label: {
                         HStack {
                             Text("View duel →")
-                                .font(.hanken(.extraBold, 13.5, relativeTo: .subheadline))
+                                .font(.rounded(.heavy, 13, relativeTo: .subheadline))
                                 .foregroundStyle(Aura.terra)
                             Spacer()
                         }
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 13)
+                        .padding(.vertical, 12)
                         .auraCard(radius: Aura.Radius.row)
                     }
                     .buttonStyle(.tapScale)
@@ -73,9 +73,9 @@ struct PostDetailView: View {
                     VStack(spacing: 8) {
                         ForEach(Array(detail.reactedBy.enumerated()), id: \.offset) { _, entry in
                             HStack(spacing: 10) {
-                                Orb(hue: entry.person.hue, size: 30, initials: String(entry.person.name.prefix(1)))
+                                Orb(hue: entry.person.hue, size: Orb.Size.inline, initials: String(entry.person.name.prefix(1)))
                                 Text(entry.person.name)
-                                    .font(.hanken(.bold, 13, relativeTo: .footnote))
+                                    .font(.rounded(.bold, 13, relativeTo: .footnote))
                                     .foregroundStyle(Aura.ink)
                                 Spacer()
                                 Text(emoji(for: entry.kind))

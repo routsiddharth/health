@@ -26,7 +26,7 @@ struct ConnectView: View {
 
             Group {
                 SourceRow(
-                    emoji: "❤️", tint: Color(hex: 0xFFE0E4),
+                    emoji: "❤️", tint: Aura.SourceTint.appleHealth,
                     name: "Apple Health", subtitle: "Sleep, activity, heart"
                 ) {
                     appleHealthChip
@@ -34,7 +34,7 @@ struct ConnectView: View {
                 .rise(shown: shownRows > 0)
 
                 SourceRow(
-                    emoji: "⌚", tint: Color(hex: 0xE6EFE9),
+                    emoji: "⌚", tint: Aura.SourceTint.whoop,
                     name: "WHOOP", subtitle: "Recovery & strain"
                 ) {
                     AuraToggle(isOn: $whoopOn)
@@ -42,7 +42,7 @@ struct ConnectView: View {
                 .rise(shown: shownRows > 1)
 
                 SourceRow(
-                    emoji: "📱", tint: Color(hex: 0xE7E8F6),
+                    emoji: "📱", tint: Aura.SourceTint.screenTime,
                     name: "Screen Time", subtitle: "Daily digital load"
                 ) {
                     AuraToggle(isOn: $screenTimeOn)
@@ -50,11 +50,11 @@ struct ConnectView: View {
                 .rise(shown: shownRows > 2)
 
                 SourceRow(
-                    emoji: "💍", tint: Color(hex: 0xF3ECDD),
+                    emoji: "💍", tint: Aura.SourceTint.oura,
                     name: "Oura Ring", subtitle: "Sleep & readiness"
                 ) {
                     Text("Soon")
-                        .font(.hanken(.extraBold, 10.5, relativeTo: .caption2))
+                        .font(.rounded(.heavy, 10, relativeTo: .caption2))
                         .foregroundStyle(Aura.muted)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -63,7 +63,7 @@ struct ConnectView: View {
                 .rise(shown: shownRows > 3)
 
                 SourceRow(
-                    emoji: "🏃", tint: Color(hex: 0xEAE7E0),
+                    emoji: "🏃", tint: Aura.SourceTint.googleFit,
                     name: "Google Fit", subtitle: "Steps & workouts"
                 ) {
                     AuraToggle(isOn: $googleFitOn)
@@ -73,7 +73,7 @@ struct ConnectView: View {
 
             if case .failed(let message) = store.healthState {
                 Text(message)
-                    .font(.hanken(.semiBold, 12.5, relativeTo: .caption))
+                    .font(.rounded(.semibold, 12, relativeTo: .caption))
                     .foregroundStyle(Aura.terra)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -102,7 +102,7 @@ struct ConnectView: View {
                 .tint(Aura.sage)
         case .failed:
             Text("Retry")
-                .font(.hanken(.extraBold, 11.5, relativeTo: .caption))
+                .font(.rounded(.heavy, 11, relativeTo: .caption))
                 .foregroundStyle(Aura.terra)
         case .idle, .connected:
             HStack(spacing: 4) {
@@ -110,7 +110,7 @@ struct ConnectView: View {
                     .font(.system(size: 10, weight: .bold))
                 Text("Synced")
             }
-            .font(.hanken(.extraBold, 11.5, relativeTo: .caption))
+            .font(.rounded(.heavy, 11, relativeTo: .caption))
             .foregroundStyle(Aura.sage)
         }
     }
@@ -122,7 +122,7 @@ struct ConnectView: View {
             return
         }
         for i in 1...rowCount {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.85).delay(0.06 * Double(i))) {
+            withAnimation(.auraGentle.delay(0.06 * Double(i))) {
                 shownRows = i
             }
         }
@@ -148,17 +148,17 @@ struct SourceRow<Accessory: View>: View {
                 )
             VStack(alignment: .leading, spacing: 1) {
                 Text(name)
-                    .font(.hanken(.extraBold, 14.5, relativeTo: .body))
+                    .font(.rounded(.heavy, 15, relativeTo: .body))
                     .foregroundStyle(Aura.ink)
                 Text(subtitle)
-                    .font(.hanken(.semiBold, 11.5, relativeTo: .caption))
+                    .font(.rounded(.semibold, 11, relativeTo: .caption))
                     .foregroundStyle(Aura.muted)
             }
             Spacer()
             accessory
         }
-        .padding(14)
+        .padding(16)
         .auraCard()
-        .padding(.bottom, 11)
+        .padding(.bottom, 10)
     }
 }

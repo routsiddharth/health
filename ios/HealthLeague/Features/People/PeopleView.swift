@@ -13,6 +13,7 @@ struct PeopleView: View {
     @State private var searchQuery = ""
     @State private var searchResults: [PersonRef] = []
     @State private var requestedIDs: Set<String> = []
+    @State private var challengingID: String?
 
     init(initialSegment: PeopleSegment, push: @escaping (Route) -> Void) {
         self.initialSegment = initialSegment
@@ -58,39 +59,46 @@ struct PeopleView: View {
                 onCTA: { segment = 2 }
             )
         } else {
-            VStack(spacing: 9) {
+            VStack(spacing: 10) {
                 ForEach(people.friends) { friend in
                     HStack(spacing: 12) {
-                        Orb(hue: friend.person.hue, size: 40, initials: String(friend.person.name.prefix(1)))
+                        Orb(hue: friend.person.hue, size: Orb.Size.row, initials: String(friend.person.name.prefix(1)))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(friend.person.name)
-                                .font(.hanken(.extraBold, 14.5, relativeTo: .body))
+                                .font(.rounded(.heavy, 15, relativeTo: .body))
                                 .foregroundStyle(Aura.ink)
                             Text(friend.subtitle)
-                                .font(.hanken(.semiBold, 11.5, relativeTo: .caption))
+                                .font(.rounded(.semibold, 11, relativeTo: .caption))
                                 .foregroundStyle(Aura.muted)
                         }
                         Spacer()
                         if friend.isDueling {
                             Text("dueling")
-                                .font(.hanken(.bold, 11, relativeTo: .caption))
+                                .font(.rounded(.bold, 11, relativeTo: .caption))
                                 .foregroundStyle(Aura.muted)
                         } else {
                             Button {
-                                Task { _ = try? await store.api.challenge(userID: friend.person.id) }
+                                Task { await sendChallenge(to: friend.person) }
                             } label: {
-                                Text("Duel")
-                                    .font(.hanken(.extraBold, 12, relativeTo: .footnote))
+                                Group {
+                                    if challengingID == friend.person.id {
+                                        ProgressView().tint(.white)
+                                    } else {
+                                        Text("Duel")
+                                            .font(.rounded(.heavy, 12, relativeTo: .footnote))
+                                    }
+                                }
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 16)
                                     .padding(.vertical, 8)
                                     .background(Capsule().fill(Aura.terra))
                             }
                             .buttonStyle(.tapScale)
+                            .disabled(challengingID != nil)
                         }
                     }
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
+                    .padding(.vertical, 12)
                     .auraCard(radius: Aura.Radius.row)
                 }
             }
@@ -103,23 +111,23 @@ struct PeopleView: View {
     private func requestsSegment(_ people: PeopleList) -> some View {
         if people.incomingRequests.isEmpty && people.outgoingRequests.isEmpty {
             Text("No requests right now.")
-                .font(.hanken(.semiBold, 13.5, relativeTo: .footnote))
+                .font(.rounded(.semibold, 13, relativeTo: .footnote))
                 .foregroundStyle(Aura.muted)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 40)
         } else {
             if !people.incomingRequests.isEmpty {
                 SectionLabel(text: "Incoming").padding(.bottom, 8)
-                VStack(spacing: 9) {
+                VStack(spacing: 10) {
                     ForEach(people.incomingRequests) { request in
                         HStack(spacing: 12) {
-                            Orb(hue: request.person.hue, size: 40, initials: String(request.person.name.prefix(1)))
+                            Orb(hue: request.person.hue, size: Orb.Size.row, initials: String(request.person.name.prefix(1)))
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(request.person.name)
-                                    .font(.hanken(.extraBold, 14.5, relativeTo: .body))
+                                    .font(.rounded(.heavy, 15, relativeTo: .body))
                                     .foregroundStyle(Aura.ink)
                                 Text("wants to be rivals")
-                                    .font(.hanken(.semiBold, 11.5, relativeTo: .caption))
+                                    .font(.rounded(.semibold, 11, relativeTo: .caption))
                                     .foregroundStyle(Aura.muted)
                             }
                             Spacer()
@@ -130,7 +138,7 @@ struct PeopleView: View {
                                 }
                             } label: {
                                 Text("Decline")
-                                    .font(.hanken(.bold, 11.5, relativeTo: .footnote))
+                                    .font(.rounded(.bold, 11, relativeTo: .footnote))
                                     .foregroundStyle(Aura.muted)
                             }
                             .buttonStyle(.tapScale)
@@ -141,7 +149,7 @@ struct PeopleView: View {
                                 }
                             } label: {
                                 Text("Accept")
-                                    .font(.hanken(.extraBold, 12, relativeTo: .footnote))
+                                    .font(.rounded(.heavy, 12, relativeTo: .footnote))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
@@ -150,7 +158,7 @@ struct PeopleView: View {
                             .buttonStyle(.tapScale)
                         }
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
+                        .padding(.vertical, 12)
                         .auraCard(radius: Aura.Radius.row)
                     }
                 }
@@ -158,20 +166,20 @@ struct PeopleView: View {
             }
             if !people.outgoingRequests.isEmpty {
                 SectionLabel(text: "Outgoing").padding(.bottom, 8)
-                VStack(spacing: 9) {
+                VStack(spacing: 10) {
                     ForEach(people.outgoingRequests) { request in
                         HStack(spacing: 12) {
-                            Orb(hue: request.person.hue, size: 40, initials: String(request.person.name.prefix(1)))
+                            Orb(hue: request.person.hue, size: Orb.Size.row, initials: String(request.person.name.prefix(1)))
                             Text(request.person.name)
-                                .font(.hanken(.extraBold, 14.5, relativeTo: .body))
+                                .font(.rounded(.heavy, 15, relativeTo: .body))
                                 .foregroundStyle(Aura.ink)
                             Spacer()
                             Text("Pending")
-                                .font(.hanken(.bold, 11, relativeTo: .caption))
+                                .font(.rounded(.bold, 11, relativeTo: .caption))
                                 .foregroundStyle(Aura.muted)
                         }
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
+                        .padding(.vertical, 12)
                         .auraCard(radius: Aura.Radius.row)
                     }
                 }
@@ -186,7 +194,7 @@ struct PeopleView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Aura.muted)
             TextField("Search by name or handle", text: $searchQuery)
-                .font(.hanken(.medium, 14, relativeTo: .body))
+                .font(.rounded(.medium, 15, relativeTo: .body))
                 .onChange(of: searchQuery) { _, query in
                     Task {
                         searchResults = (try? await store.api.searchUsers(query)) ?? []
@@ -194,18 +202,18 @@ struct PeopleView: View {
                 }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 12)
         .auraCard(radius: Aura.Radius.row)
         .padding(.bottom, 16)
 
         if !searchQuery.isEmpty {
-            VStack(spacing: 9) {
+            VStack(spacing: 10) {
                 ForEach(searchResults) { result in
                     findRow(result)
                 }
                 if searchResults.isEmpty {
                     Text("No one found.")
-                        .font(.hanken(.semiBold, 13, relativeTo: .footnote))
+                        .font(.rounded(.semibold, 13, relativeTo: .footnote))
                         .foregroundStyle(Aura.muted)
                         .padding(.top, 20)
                 }
@@ -213,7 +221,7 @@ struct PeopleView: View {
         } else {
             if !people.suggestions.isEmpty {
                 SectionLabel(text: "Suggested rivals").padding(.bottom, 8)
-                VStack(spacing: 9) {
+                VStack(spacing: 10) {
                     ForEach(people.suggestions) { rival in
                         findRow(rival.person)
                     }
@@ -226,7 +234,7 @@ struct PeopleView: View {
             } label: {
                 HStack {
                     Text("Invite from contacts")
-                        .font(.hanken(.bold, 13.5, relativeTo: .subheadline))
+                        .font(.rounded(.bold, 13, relativeTo: .subheadline))
                         .foregroundStyle(Aura.ink)
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -234,7 +242,7 @@ struct PeopleView: View {
                         .foregroundStyle(Aura.muted)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 13)
+                .padding(.vertical, 12)
                 .auraCard(radius: Aura.Radius.row)
             }
             .buttonStyle(.tapScale)
@@ -242,7 +250,7 @@ struct PeopleView: View {
 
             HStack {
                 Text(people.inviteLink)
-                    .font(.hanken(.semiBold, 12.5, relativeTo: .footnote))
+                    .font(.rounded(.semibold, 12, relativeTo: .footnote))
                     .foregroundStyle(Aura.muted)
                     .lineLimit(1)
                 Spacer()
@@ -251,22 +259,22 @@ struct PeopleView: View {
                     Haptics.light()
                 } label: {
                     Text("Copy")
-                        .font(.hanken(.extraBold, 12, relativeTo: .footnote))
+                        .font(.rounded(.heavy, 12, relativeTo: .footnote))
                         .foregroundStyle(Aura.terra)
                 }
                 .buttonStyle(.tapScale)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 11)
+            .padding(.vertical, 12)
             .auraCard(radius: Aura.Radius.row)
         }
     }
 
     private func findRow(_ person: PersonRef) -> some View {
         HStack(spacing: 12) {
-            Orb(hue: person.hue, size: 40, initials: String(person.name.prefix(1)))
+            Orb(hue: person.hue, size: Orb.Size.row, initials: String(person.name.prefix(1)))
             Text(person.name)
-                .font(.hanken(.extraBold, 14.5, relativeTo: .body))
+                .font(.rounded(.heavy, 15, relativeTo: .body))
                 .foregroundStyle(Aura.ink)
             Spacer()
             Button {
@@ -280,7 +288,7 @@ struct PeopleView: View {
                 }
             } label: {
                 Text(requestedIDs.contains(person.id) ? "Requested" : "Add")
-                    .font(.hanken(.extraBold, 12, relativeTo: .footnote))
+                    .font(.rounded(.heavy, 12, relativeTo: .footnote))
                     .foregroundStyle(requestedIDs.contains(person.id) ? Aura.muted : .white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -292,7 +300,19 @@ struct PeopleView: View {
             .disabled(requestedIDs.contains(person.id))
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 12)
         .auraCard(radius: Aura.Radius.row)
+    }
+
+    private func sendChallenge(to person: PersonRef) async {
+        challengingID = person.id
+        defer { challengingID = nil }
+        do {
+            let challengeID = try await store.api.challenge(userID: person.id)
+            await store.loadPeople(force: true)
+            push(.duelDetail(challengeID: challengeID))
+        } catch {
+            // Stay put; the button just re-enables so they can retry.
+        }
     }
 }

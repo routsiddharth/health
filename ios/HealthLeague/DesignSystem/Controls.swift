@@ -16,7 +16,7 @@ struct AuraButton: View {
             action()
         } label: {
             Text(title)
-                .font(.hanken(kind == .primary ? .extraBold : .bold, 15, relativeTo: .body))
+                .font(.rounded(kind == .primary ? .heavy : .bold, 15, relativeTo: .body))
                 .foregroundStyle(kind == .primary ? .white : Aura.muted)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, kind == .primary ? 16 : 13)
@@ -48,7 +48,7 @@ struct AuraToggle: View {
     var body: some View {
         Button {
             Haptics.soft()
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.75)) {
+            withAnimation(.auraSnappy) {
                 isOn.toggle()
             }
         } label: {
@@ -83,12 +83,12 @@ struct AuraSegmented: View {
                 Button {
                     guard selection != index else { return }
                     Haptics.light()
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    withAnimation(.auraSnappy) {
                         selection = index
                     }
                 } label: {
                     Text(options[index])
-                        .font(.hanken(.bold, 13, relativeTo: .subheadline))
+                        .font(.rounded(.bold, 13, relativeTo: .subheadline))
                         .foregroundStyle(selection == index ? Aura.ink : Aura.muted)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
@@ -128,7 +128,7 @@ struct MetricRing: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 8) {
             ZStack {
                 Circle()
                     .stroke(Aura.ink.opacity(0.08), lineWidth: 5)
@@ -137,14 +137,14 @@ struct MetricRing: View {
                     .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
                 Text("\(value)")
-                    .font(.hanken(.extraBold, 12, relativeTo: .caption))
+                    .font(.rounded(.heavy, 12, relativeTo: .caption))
                     .foregroundStyle(Aura.ink)
                     .monospacedDigit()
             }
             .frame(width: 48, height: 48)
 
             Text(label.uppercased())
-                .font(.hanken(.bold, 10, relativeTo: .caption2))
+                .font(.rounded(.bold, 10, relativeTo: .caption2))
                 .kerning(0.3)
                 .foregroundStyle(Aura.muted)
         }
@@ -159,39 +159,6 @@ struct MetricRing: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Avatars
-
-/// Initial-in-a-circle avatar — CSS `.aav` / `.duo .a`.
-struct InitialAvatar: View {
-    var initial: String
-    var palette: AvatarPalette
-    var size: CGFloat = 40
-
-    var body: some View {
-        Text(initial)
-            .font(.hanken(.extraBold, size * 0.33, relativeTo: .footnote))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(Circle().fill(Aura.avatarGradient(palette)))
-    }
-}
-
-/// The user's own sandy profile face — CSS `.face`.
-struct ProfileFace: View {
-    var initial: String = "M"
-    var size: CGFloat = 46
-
-    var body: some View {
-        Text(initial)
-            .font(.hanken(.extraBold, size * 0.37, relativeTo: .body))
-            .foregroundStyle(Aura.faceInk)
-            .frame(width: size, height: size)
-            .background(Circle().fill(Aura.faceGradient))
-            .overlay(Circle().strokeBorder(.white, lineWidth: 2))
-            .shadow(color: .black.opacity(0.25), radius: 5, y: 4)
     }
 }
 
@@ -213,11 +180,11 @@ struct StatStrip: View {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 VStack(spacing: 3) {
                     Text(item.value)
-                        .font(.hanken(.extraBold, valueSize, relativeTo: .title3))
+                        .font(.rounded(.heavy, valueSize, relativeTo: .title3))
                         .foregroundStyle(Aura.ink)
                         .monospacedDigit()
                     Text(item.label.uppercased())
-                        .font(.hanken(.bold, 10, relativeTo: .caption2))
+                        .font(.rounded(.bold, 10, relativeTo: .caption2))
                         .kerning(0.5)
                         .foregroundStyle(Aura.muted)
                 }
@@ -232,51 +199,9 @@ struct StatStrip: View {
                 }
             }
         }
-        .padding(.vertical, 13)
+        .padding(.vertical, 12)
         .padding(.horizontal, 6)
         .auraCard()
-    }
-}
-
-// MARK: - CTA banner
-
-/// Gradient action row — CSS `.cta-line` (emoji, title/sub, arrow bubble).
-struct CTABanner: View {
-    var emoji: String
-    var title: String
-    var subtitle: String
-    var action: () -> Void
-
-    var body: some View {
-        Button {
-            Haptics.light()
-            action()
-        } label: {
-            HStack(spacing: 12) {
-                Text(emoji)
-                    .font(.system(size: 22))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.hanken(.extraBold, 14, relativeTo: .subheadline))
-                    Text(subtitle)
-                        .font(.hanken(.semiBold, 11.5, relativeTo: .caption))
-                        .opacity(0.88)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .bold))
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(.white.opacity(0.22)))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 15)
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Aura.ctaGradient)
-            )
-        }
-        .buttonStyle(.tapScale)
     }
 }
 
@@ -305,21 +230,50 @@ struct SettingRow: View {
                             .fill(Aura.terra.opacity(0.12))
                     )
                 Text(title)
-                    .font(.hanken(.bold, 14, relativeTo: .body))
+                    .font(.rounded(.bold, 15, relativeTo: .body))
                     .foregroundStyle(Aura.ink)
                 Spacer()
                 if let value {
                     Text(chevron ? "\(value) ›" : value)
-                        .font(.hanken(.semiBold, 12.5, relativeTo: .footnote))
+                        .font(.rounded(.semibold, 12, relativeTo: .footnote))
                         .foregroundStyle(Aura.muted)
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 11)
+            .padding(.vertical, 12)
             .auraCard(radius: Aura.Radius.row)
             .contentShape(RoundedRectangle(cornerRadius: Aura.Radius.row, style: .continuous))
         }
         .buttonStyle(.tapScale)
         .disabled(action == nil)
+    }
+}
+
+/// A `SettingRow` with a live toggle instead of a value/chevron — for
+/// in-app preferences that don't need a whole sub-screen (e.g. Notifications).
+struct SettingToggleRow: View {
+    var systemImage: String
+    var title: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(spacing: 13) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Aura.terra)
+                .frame(width: 36, height: 36)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Aura.terra.opacity(0.12))
+                )
+            Text(title)
+                .font(.rounded(.bold, 15, relativeTo: .body))
+                .foregroundStyle(Aura.ink)
+            Spacer()
+            AuraToggle(isOn: $isOn)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .auraCard(radius: Aura.Radius.row)
     }
 }

@@ -1172,6 +1172,10 @@ paths:
                 type: object
                 required: [league, season, this_week, all_time]
                 properties:
+                  series_days:
+                    type: array
+                    items: { type: string, format: date }
+                    description: Scored days this season, oldest first — the x-axis for every this_week row's `series`.
                   league:
                     type: object
                     properties:
@@ -1196,6 +1200,7 @@ paths:
                   value:
                     league: { id: 9a2b3c40-0000-4000-8000-000000000001, name: Recovery Club, type: round_robin }
                     season: { id: bbf2aa01-0000-4000-8000-000000000002, starts_at: '2026-06-29T00:00:00+00:00', ends_at: '2026-07-06T00:00:00+00:00', week_number: 27 }
+                    series_days: ['2026-06-29', '2026-06-30', '2026-07-01']
                     this_week:
                       - rank: 1
                         user: { id: d8064dfe-ba24-4439-b745-ba54bb35f783, display_name: Sidd Rout, handle: sidd, avatar_url: null }
@@ -1204,6 +1209,7 @@ paths:
                         losses: 0
                         streak: 12
                         is_me: true
+                        series: [812, 1660, 2497]
                       - rank: 2
                         user: { id: 1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b, display_name: Jordan Reyes, handle: jordan, avatar_url: null }
                         points: 5610
@@ -1211,6 +1217,7 @@ paths:
                         losses: 1
                         streak: 4
                         is_me: false
+                        series: [790, 1571, 2380]
                     all_time:
                       - rank: 1
                         user: { id: 1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b, display_name: Jordan Reyes, handle: jordan, avatar_url: null }
@@ -1347,6 +1354,59 @@ paths:
                       - kind: clean_week
                         awarded_at: '2026-07-03T10:37:32+00:00'
                         metadata: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /me/recap:
+    get:
+      operationId: getMyRecap
+      summary: >-
+        The caller's own weekly recap — personal, never gated behind circle
+        membership. `weeks_ago=0` is the current (in-progress) week; larger
+        values page backward. `me.rank`/`me.league_name` are bonus data,
+        present only for the current week and only if the caller is in a
+        circle with an active season — never required to view a recap.
+      parameters:
+        - name: weeks_ago
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [weeks_ago, week_number, starts_at, ends_at, has_earlier, me]
+                properties:
+                  weeks_ago: { type: integer }
+                  week_number: { type: integer }
+                  starts_at: { type: string, format: date-time }
+                  ends_at: { type: string, format: date-time }
+                  has_earlier: { type: boolean, description: Whether an earlier week has any scored data (drives the back arrow). }
+                  me:
+                    type: object
+                    required: [aura_total, streak_days]
+                    properties:
+                      aura_total: { type: integer }
+                      rank: { type: [integer, 'null'] }
+                      league_name: { type: [string, 'null'] }
+                      streak_days: { type: integer }
+                      avg_sleep_seconds: { type: [integer, 'null'] }
+              examples:
+                default:
+                  value:
+                    weeks_ago: 0
+                    week_number: 27
+                    starts_at: '2026-06-29T00:00:00.000Z'
+                    ends_at: '2026-07-05T00:00:00.000Z'
+                    has_earlier: true
+                    me:
+                      aura_total: 5942
+                      rank: 1
+                      league_name: Recovery Club
+                      streak_days: 12
+                      avg_sleep_seconds: 27660
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1950,6 +2010,7 @@ components:
         handle: { type: string }
         timezone: { type: string }
         settings: { type: object }
+        orb_hue: { type: integer, minimum: 0, maximum: 359, description: "User-editable identity color — not health data." }
 
     SourceConnection:
       type: object
@@ -2189,6 +2250,10 @@ components:
         losses: { type: integer }
         streak: { type: integer }
         is_me: { type: boolean }
+        series:
+          type: array
+          items: { type: integer }
+          description: Cumulative aura per scored day (aligned to the response's `series_days`) — this_week rows only.
 
     ChallengeRow:
       type: object

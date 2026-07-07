@@ -119,6 +119,15 @@ struct SupabaseBackend: Sendable {
         try await transport.get("seasons/\(seasonID.uuidString.lowercased())/recap")
     }
 
+    func getMyRecap(weeksAgo: Int) async throws -> MyRecapDTO {
+        try await transport.get("me/recap", query: [URLQueryItem(name: "weeks_ago", value: "\(weeksAgo)")])
+    }
+
+    @discardableResult
+    func createLeague(name: String) async throws -> LeagueDTO {
+        try await transport.send(method: "POST", path: "leagues", body: ["name": name])
+    }
+
     func getMeStats() async throws -> MeStatsDTO {
         try await transport.get("me/stats")
     }

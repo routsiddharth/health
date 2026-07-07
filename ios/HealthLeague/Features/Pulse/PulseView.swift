@@ -20,15 +20,19 @@ struct PulseView: View {
             .padding(.top, 8)
             .padding(.bottom, 14)
 
-            PostComposer(name: "Maya", hue: 214, onTap: presentCompose)
-                .padding(.bottom, 16)
+            PostComposer(
+                name: store.profile?.name.split(separator: " ").first.map(String.init) ?? "you",
+                hue: store.profile?.orbHue ?? 214,
+                onTap: presentCompose
+            )
+            .padding(.bottom, 16)
 
             if let pulse = store.pulse {
                 if pulse.posts.isEmpty {
                     emptyState
                 } else {
                     VStack(spacing: 14) {
-                        ForEach(pulse.posts) { post in
+                        ForEach(Array(pulse.posts.enumerated()), id: \.element.id) { index, post in
                             Button {
                                 push(.pulsePost(postID: post.id))
                             } label: {
@@ -37,6 +41,7 @@ struct PulseView: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            .cascadeIn(1 + index)
                         }
                     }
 
@@ -55,6 +60,7 @@ struct PulseView: View {
         }
         .refreshable { await store.loadPulse(force: true) }
         .task { await store.loadPulse() }
+        .task { await store.loadProfile() }
     }
 
     private var emptyState: some View {
@@ -93,13 +99,13 @@ struct PostCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Orb(hue: post.author.hue, size: 34, initials: String(post.author.name.prefix(1)))
+                Orb(hue: post.author.hue, size: Orb.Size.row, initials: String(post.author.name.prefix(1)))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(post.author.name)
-                        .font(.hanken(.extraBold, 13.5, relativeTo: .subheadline))
+                        .font(.rounded(.heavy, 13, relativeTo: .subheadline))
                         .foregroundStyle(Aura.ink)
                     Text(post.relativeTime)
-                        .font(.hanken(.semiBold, 11, relativeTo: .caption))
+                        .font(.rounded(.semibold, 11, relativeTo: .caption))
                         .foregroundStyle(Aura.muted)
                 }
                 Spacer()
@@ -107,23 +113,24 @@ struct PostCard: View {
 
             if let body = post.body {
                 Text(body)
-                    .font(.hanken(.medium, 13.5, relativeTo: .body))
+                    .font(.rounded(.medium, 13, relativeTo: .body))
                     .foregroundStyle(Aura.ink)
                     .lineSpacing(2)
             }
 
             if let label = post.metricLabel, let value = post.metricValue {
+                let accent = Self.metricColor(for: label)
                 HStack(alignment: .lastTextBaseline, spacing: 6) {
                     Text("\(value)")
                         .font(.serif(30))
-                        .foregroundStyle(Aura.terra)
+                        .foregroundStyle(accent)
                     Text(label.uppercased())
-                        .font(.hanken(.extraBold, 10, relativeTo: .caption2))
+                        .font(.rounded(.heavy, 10, relativeTo: .caption2))
                         .kerning(0.6)
                         .foregroundStyle(Aura.muted)
                 }
                 if let sparkline = post.sparkline {
-                    Sparkline(points: sparkline, stroke: Aura.terra, fill: true)
+                    Sparkline(points: sparkline, stroke: accent, fill: true, drawOn: true)
                         .frame(height: 36)
                 }
             }
@@ -133,12 +140,12 @@ struct PostCard: View {
                 // (§7 — server-assembled at share time), so the "mine" side
                 // is labeled with the author's name, not a hardcoded "You".
                 HStack {
-                    Text("\(post.isMine ? "You" : post.author.name) \(duel.myScore)").font(.hanken(.extraBold, 13, relativeTo: .footnote))
+                    Text("\(post.isMine ? "You" : post.author.name) \(duel.myScore)").font(.rounded(.heavy, 13, relativeTo: .footnote))
                     Text("·").foregroundStyle(Aura.muted)
-                    Text("\(duel.opponentName) \(duel.opponentScore)").font(.hanken(.extraBold, 13, relativeTo: .footnote))
+                    Text("\(duel.opponentName) \(duel.opponentScore)").font(.rounded(.heavy, 13, relativeTo: .footnote))
                     Spacer()
                     Text(duel.gap >= 0 ? "+\(duel.gap)" : "\(duel.gap)")
-                        .font(.hanken(.extraBold, 12, relativeTo: .caption))
+                        .font(.rounded(.heavy, 12, relativeTo: .caption))
                         .foregroundStyle(duel.gap >= 0 ? Aura.sage : Aura.terra)
                 }
                 .padding(10)
@@ -149,7 +156,7 @@ struct PostCard: View {
                 HStack(spacing: 8) {
                     Text(emoji).font(.system(size: 20))
                     Text(name)
-                        .font(.hanken(.extraBold, 13.5, relativeTo: .subheadline))
+                        .font(.rounded(.heavy, 13, relativeTo: .subheadline))
                         .foregroundStyle(Aura.ink)
                 }
                 .padding(10)
@@ -158,7 +165,22 @@ struct PostCard: View {
 
             ReactionBar(reactions: post.reactions, mine: post.myReactions, onToggle: onReact)
         }
-        .padding(14)
+        .padding(16)
         .auraCard()
+    }
+}
+
+
+private extension PostCard {
+    /// Shared-metric posts carry their category's color; aura stays terra.
+    static func metricColor(for label: String) -> Color {
+        switch label.lowercased() {
+        case "sleep": Aura.sleep
+        case "move", "activity": Aura.move
+        case "recovery", "recov": Aura.recovery
+        case "diet": Aura.diet
+        case "screen", "screen time": Aura.screen
+        default: Aura.terra
+        }
     }
 }

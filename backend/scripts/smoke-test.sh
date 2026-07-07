@@ -59,6 +59,15 @@ PATCH_STATUS=$(curl -sS -o /tmp/me_patch.json -w "%{http_code}" -X PATCH "$API_U
 check "PATCH /me -> 200" "$PATCH_STATUS" "200"
 check "PATCH /me updates handle" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/me_patch.json')).handle)")" "$NEW_HANDLE"
 
+ORB_HUE_STATUS=$(curl -sS -o /tmp/me_orbhue.json -w "%{http_code}" -X PATCH "$API_URL/functions/v1/me" \
+  -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"orb_hue":88}')
+check "PATCH /me orb_hue -> 200" "$ORB_HUE_STATUS/$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/me_orbhue.json')).orb_hue)")" "200/88"
+ORB_HUE_OOR_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -X PATCH "$API_URL/functions/v1/me" \
+  -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"orb_hue":400}')
+check "PATCH /me orb_hue out of range -> 400" "$ORB_HUE_OOR_STATUS" "400"
+
 APPLE_MISSING_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "$API_URL/functions/v1/auth/apple" -H "apikey: $ANON_KEY" -H "Content-Type: application/json" -d '{}')
 check "POST /auth/apple missing token -> 400" "$APPLE_MISSING_STATUS" "400"
 
@@ -234,6 +243,33 @@ TODAY_STATUS=$(auth -o /dev/null -w "%{http_code}" "$API_URL/functions/v1/scores
 check "GET /scores/today (lazy recompute path) -> 200" "$TODAY_STATUS" "200"
 
 echo
+echo "== Personal weekly recap (never gated behind a circle) =="
+
+# Real "today" data (the B3 rows above are fixed at 2026-07-02 and may not
+# fall in the actual current week) so weeks_ago=0 has something to sum.
+RECAP_TODAY_UTC=$(date -u +%Y-%m-%d)
+auth -o /dev/null -X POST "$API_URL/functions/v1/ingest/events" -d "{\"events\":[
+  {\"source\":\"apple_health\",\"type_identifier\":\"HKQuantityTypeIdentifierStepCount\",\"uuid\":\"recap-steps-$$\",\"start_date\":\"${RECAP_TODAY_UTC}T09:00:00Z\",\"value\":9000,\"unit\":\"count\",\"timezone\":\"UTC\"}]}"
+
+auth -s "$API_URL/functions/v1/me/recap" > /tmp/recap_no_circle.json
+recap_field() { node -e "
+  const r = JSON.parse(require('fs').readFileSync('/tmp/recap_no_circle.json'));
+  console.log($1);
+"; }
+check "GET /me/recap (no circle) -> aura_total > 0" "$(recap_field "r.me.aura_total > 0")" "true"
+check "GET /me/recap (no circle) -> rank is null" "$(recap_field "r.me.rank")" "null"
+check "GET /me/recap (no circle) -> streak_days >= 1" "$(recap_field "r.me.streak_days >= 1")" "true"
+check "GET /me/recap weeks_ago echoes back" "$(recap_field "r.weeks_ago")" "0"
+
+PRIOR_WEEK_STATUS=$(auth -o /tmp/recap_prior.json -w "%{http_code}" "$API_URL/functions/v1/me/recap?weeks_ago=1")
+check "GET /me/recap?weeks_ago=1 -> 200" "$PRIOR_WEEK_STATUS" "200"
+check "GET /me/recap?weeks_ago=1 decrements week_number" "$(node -e "
+  const cur = JSON.parse(require('fs').readFileSync('/tmp/recap_no_circle.json')).week_number;
+  const prior = JSON.parse(require('fs').readFileSync('/tmp/recap_prior.json')).week_number;
+  console.log(prior === cur - 1 || (cur === 1 && prior > 1));
+")" "true"
+
+echo
 echo "== B4: invites + friends + challenges =="
 
 # Rival user B.
@@ -346,6 +382,12 @@ league_field() { echo "$LIST_LEAGUES" | node -e "process.stdin.on('data',d=>{con
 check "GET /leagues includes the smoke league" "$(league_field 'Boolean(l)')" "true"
 check "GET /leagues me.rank matches standings" "$(league_field 'l.me.rank')" "$MY_STANDINGS_RANK"
 check "GET /leagues member_avatars has both members" "$(league_field 'l.member_avatars.length')" "2"
+
+# Now that A is in a circle, the personal recap's rank becomes available —
+# but it must still be present-but-optional, never a requirement to view it.
+auth -s "$API_URL/functions/v1/me/recap" > /tmp/recap_with_circle.json
+check "GET /me/recap (in a circle) -> rank matches standings" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/recap_with_circle.json')).me.rank)")" "$MY_STANDINGS_RANK"
+check "GET /me/recap (in a circle) -> league_name populated" "$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/recap_with_circle.json')).me.league_name)")" "Smoke League"
 
 RECAP_STATUS=$(auth -o /tmp/b5_recap.json -w "%{http_code}" "$API_URL/functions/v1/seasons/$SEASON_ID/recap")
 check "GET /seasons/:id/recap -> 200 with rank" "$RECAP_STATUS/$(node -e "const r=JSON.parse(require('fs').readFileSync('/tmp/b5_recap.json'));console.log(r.me.rank !== null)")" "200/true"

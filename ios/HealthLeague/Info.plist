@@ -37,11 +37,6 @@
 	<string>Health League lets you pick an existing photo of your meal for diet logging.</string>
 	<key>UIAppFonts</key>
 	<array>
-		<string>Fonts/HankenGrotesk-Regular.ttf</string>
-		<string>Fonts/HankenGrotesk-Medium.ttf</string>
-		<string>Fonts/HankenGrotesk-SemiBold.ttf</string>
-		<string>Fonts/HankenGrotesk-Bold.ttf</string>
-		<string>Fonts/HankenGrotesk-ExtraBold.ttf</string>
 		<string>Fonts/CormorantGaramond-MediumItalic.ttf</string>
 		<string>Fonts/CormorantGaramond-SemiBoldItalic.ttf</string>
 		<string>Fonts/CormorantGaramond-BoldItalic.ttf</string>

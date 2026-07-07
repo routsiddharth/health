@@ -60,11 +60,6 @@ targets:
         NSCameraUsageDescription: "Health League uses the camera to snap a photo of your meal for diet logging."
         NSPhotoLibraryUsageDescription: "Health League lets you pick an existing photo of your meal for diet logging."
         UIAppFonts:
-          - Fonts/HankenGrotesk-Regular.ttf
-          - Fonts/HankenGrotesk-Medium.ttf
-          - Fonts/HankenGrotesk-SemiBold.ttf
-          - Fonts/HankenGrotesk-Bold.ttf
-          - Fonts/HankenGrotesk-ExtraBold.ttf
           - Fonts/CormorantGaramond-MediumItalic.ttf
           - Fonts/CormorantGaramond-SemiBoldItalic.ttf
           - Fonts/CormorantGaramond-BoldItalic.ttf

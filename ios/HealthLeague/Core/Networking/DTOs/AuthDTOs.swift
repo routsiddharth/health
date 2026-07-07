@@ -47,6 +47,7 @@ struct UserPatchDTO: Encodable, Sendable {
     var avatarUrl: String?
     var handle: String?
     var timezone: String?
+    var orbHue: Int?
 }
 
 /// GoTrue token/signup responses (`/auth/v1/token`, `/auth/v1/signup`).

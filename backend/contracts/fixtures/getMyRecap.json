@@ -1,0 +1,26 @@
+{
+  "path": "/me/recap",
+  "method": "GET",
+  "responses": {
+    "200": {
+      "weeks_ago": 0,
+      "week_number": 27,
+      "starts_at": "2026-06-29T00:00:00.000Z",
+      "ends_at": "2026-07-05T00:00:00.000Z",
+      "has_earlier": true,
+      "me": {
+        "aura_total": 5942,
+        "rank": 1,
+        "league_name": "Recovery Club",
+        "streak_days": 12,
+        "avg_sleep_seconds": 27660
+      }
+    },
+    "401": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Missing or invalid session."
+      }
+    }
+  }
+}

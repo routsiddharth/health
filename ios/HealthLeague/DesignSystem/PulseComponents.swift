@@ -33,7 +33,7 @@ struct ReactionBar: View {
                         Text(kind.emoji).font(.system(size: 14))
                         if count > 0 {
                             Text("\(count)")
-                                .font(.hanken(.bold, 12, relativeTo: .footnote))
+                                .font(.rounded(.bold, 12, relativeTo: .footnote))
                                 .foregroundStyle(isMine ? Aura.terra : Aura.muted)
                                 .monospacedDigit()
                         }
@@ -66,9 +66,9 @@ struct PostComposer: View {
             onTap()
         } label: {
             HStack(spacing: 10) {
-                Orb(hue: hue, size: 36, initials: String(name.prefix(1)))
+                Orb(hue: hue, size: Orb.Size.row, initials: String(name.prefix(1)))
                 Text("Share a win, \(name)…")
-                    .font(.hanken(.semiBold, 13.5, relativeTo: .footnote))
+                    .font(.rounded(.semibold, 13, relativeTo: .footnote))
                     .foregroundStyle(Aura.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "camera.fill")
@@ -100,7 +100,7 @@ struct AudiencePicker: View {
         } label: {
             HStack(spacing: 3) {
                 Text("to \(options.indices.contains(selection) ? options[selection] : "Friends")")
-                    .font(.hanken(.bold, 13, relativeTo: .footnote))
+                    .font(.rounded(.bold, 13, relativeTo: .footnote))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .bold))
             }
@@ -127,7 +127,7 @@ struct MomentPicker: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(option.icon).font(.system(size: 18))
                         Text(option.title.uppercased())
-                            .font(.hanken(.bold, 9.5, relativeTo: .caption2))
+                            .font(.rounded(.bold, 10, relativeTo: .caption2))
                             .kerning(0.4)
                             .foregroundStyle(Aura.muted)
                         Text(option.valueLine)

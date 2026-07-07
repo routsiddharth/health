@@ -38,13 +38,15 @@ struct FloatingTabBar: View {
                 Button {
                     guard selection != tab else { return }
                     Haptics.light()
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) {
+                    withAnimation(.auraSnappy) {
                         selection = tab
                     }
                 } label: {
                     Image(systemName: tab.symbol)
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(selection == tab ? Aura.bg : Aura.muted)
+                        .scaleEffect(selection == tab ? 1.12 : 1)
+                        .animation(.auraBouncy, value: selection == tab)
                         .frame(width: 56, height: 50)
                         .background {
                             if selection == tab {
@@ -123,11 +125,11 @@ struct PushHeader<Trailing: View>: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.hanken(.extraBold, 17, relativeTo: .headline))
+                    .font(.rounded(.heavy, 17, relativeTo: .headline))
                     .foregroundStyle(Aura.ink)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.hanken(.semiBold, 11.5, relativeTo: .caption))
+                        .font(.rounded(.semibold, 11, relativeTo: .caption))
                         .foregroundStyle(Aura.muted)
                 }
             }
@@ -137,6 +139,55 @@ struct PushHeader<Trailing: View>: View {
         }
         .padding(.top, 4)
         .padding(.bottom, 16)
+    }
+}
+
+// MARK: - Sheet header
+
+/// Sheet chrome — Cancel / centered title / confirm, all in the app's own
+/// voice. (System `.navigationTitle` toolbars would leak stock SF Pro into
+/// an otherwise fully-owned type system.)
+struct SheetHeader: View {
+    var title: String
+    var confirmTitle: String
+    var confirmDisabled: Bool = false
+    var isWorking: Bool = false
+    var onCancel: () -> Void
+    var onConfirm: () -> Void
+
+    var body: some View {
+        ZStack {
+            Text(title)
+                .font(.rounded(.heavy, 17, relativeTo: .headline))
+                .foregroundStyle(Aura.ink)
+            HStack {
+                Button {
+                    Haptics.soft()
+                    onCancel()
+                } label: {
+                    Text("Cancel")
+                        .font(.rounded(.semibold, 15, relativeTo: .body))
+                        .foregroundStyle(Aura.muted)
+                }
+                .buttonStyle(.tapScale)
+                Spacer()
+                Button {
+                    onConfirm()
+                } label: {
+                    if isWorking {
+                        ProgressView().tint(Aura.terra)
+                    } else {
+                        Text(confirmTitle)
+                            .font(.rounded(.heavy, 15, relativeTo: .body))
+                            .foregroundStyle(confirmDisabled ? Aura.muted.opacity(0.6) : Aura.terra)
+                    }
+                }
+                .buttonStyle(.tapScale)
+                .disabled(confirmDisabled || isWorking)
+            }
+        }
+        .padding(.top, 20)
+        .padding(.bottom, 4)
     }
 }
 
@@ -152,7 +203,7 @@ struct SourceChip: View {
                 .fill(Aura.sage)
                 .frame(width: 6, height: 6)
             Text(text)
-                .font(.hanken(.bold, 11.5, relativeTo: .caption))
+                .font(.rounded(.bold, 11, relativeTo: .caption))
                 .foregroundStyle(Aura.inkChip)
         }
         .padding(.horizontal, 12)

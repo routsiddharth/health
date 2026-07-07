@@ -14,6 +14,11 @@
         "ends_at": "2026-07-06T00:00:00+00:00",
         "week_number": 27
       },
+      "series_days": [
+        "2026-06-29",
+        "2026-06-30",
+        "2026-07-01"
+      ],
       "this_week": [
         {
           "rank": 1,
@@ -27,7 +32,12 @@
           "wins": 2,
           "losses": 0,
           "streak": 12,
-          "is_me": true
+          "is_me": true,
+          "series": [
+            812,
+            1660,
+            2497
+          ]
         },
         {
           "rank": 2,
@@ -41,7 +51,12 @@
           "wins": 1,
           "losses": 1,
           "streak": 4,
-          "is_me": false
+          "is_me": false,
+          "series": [
+            790,
+            1571,
+            2380
+          ]
         }
       ],
       "all_time": [

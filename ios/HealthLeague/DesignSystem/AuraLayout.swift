@@ -8,6 +8,27 @@ extension Aura {
     /// Extra bottom inset so content clears the floating tab bar.
     static let tabBarClearance: CGFloat = 104
 
+    /// Spacing grid. Every padding / stack spacing in the app snaps here:
+    /// hairline 2 · xs 4 · s 8 · m 12 · l 16 · xl 20 · xxl 24 · huge 32.
+    /// Rules of thumb — cards pad `l`; rows pad H14/V12 (`rowH`/`m`);
+    /// peer lists stack at `listGap`; a section label sits `xxl` under the
+    /// previous block and `s` above its content.
+    enum Space {
+        static let xs: CGFloat = 4
+        static let s: CGFloat = 8
+        static let m: CGFloat = 12
+        static let l: CGFloat = 16
+        static let xl: CGFloat = 20
+        static let xxl: CGFloat = 24
+        static let huge: CGFloat = 32
+        /// Horizontal inset inside list rows (visual optical match to `l`).
+        static let rowH: CGFloat = 14
+        /// Gap between rows in a list.
+        static let listGap: CGFloat = 10
+        /// Gap between cards in a feed.
+        static let feedGap: CGFloat = 14
+    }
+
     enum Radius {
         static let card: CGFloat = 18
         static let button: CGFloat = 16
@@ -74,7 +95,7 @@ struct TapScaleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? scale : 1)
-            .animation(.spring(response: 0.28, dampingFraction: 0.7), value: configuration.isPressed)
+            .animation(.auraSnappy, value: configuration.isPressed)
     }
 }
 
@@ -98,5 +119,9 @@ enum Haptics {
     /// Score tick — used sparingly during count-up landings.
     static func rigid() {
         UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.7)
+    }
+    /// Selection tick — chart scrubbing, pickers.
+    static func tick() {
+        UISelectionFeedbackGenerator().selectionChanged()
     }
 }

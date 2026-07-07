@@ -11,7 +11,7 @@ struct RetryCard: View {
             Text("⚠️")
                 .font(.system(size: 26))
             Text(message)
-                .font(.hanken(.semiBold, 13.5, relativeTo: .footnote))
+                .font(.rounded(.semibold, 13, relativeTo: .footnote))
                 .foregroundStyle(Aura.inkWarm)
                 .multilineTextAlignment(.center)
             Button {
@@ -19,7 +19,7 @@ struct RetryCard: View {
                 retry()
             } label: {
                 Text("Try again")
-                    .font(.hanken(.extraBold, 13, relativeTo: .footnote))
+                    .font(.rounded(.heavy, 13, relativeTo: .footnote))
                     .foregroundStyle(Aura.terra)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -29,7 +29,7 @@ struct RetryCard: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 26)
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 16)
         .auraCard()
         .padding(.top, 72)
     }

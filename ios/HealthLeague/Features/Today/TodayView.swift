@@ -16,8 +16,10 @@ struct TodayView: View {
                 SectionLabel(text: "Today so far")
                     .padding(.top, 20)
                     .padding(.bottom, 12)
+                    .cascadeIn(5)
 
                 timeline(today)
+                    .cascadeIn(6)
             } else if store.loadFailures.contains(.today) {
                 RetryCard {
                     Task { await store.loadToday(force: true) }
@@ -27,7 +29,8 @@ struct TodayView: View {
             }
         }
         .task { await store.loadToday() }
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: store.today == nil)
+        .task { await store.loadProfile() }
+        .animation(.auraGentle, value: store.today == nil)
     }
 
     // MARK: Header
@@ -43,7 +46,7 @@ struct TodayView: View {
                     .padding(.top, 2)
             }
             Spacer()
-            ProfileFace()
+            Orb(hue: store.profile?.orbHue, size: Orb.Size.header, initials: store.profile?.initial ?? "")
         }
         .padding(.top, 8)
     }
@@ -52,7 +55,7 @@ struct TodayView: View {
 
     private func orbSection(_ today: TodaySnapshot) -> some View {
         VStack(spacing: 8) {
-            Orb(size: 176, value: today.aura, label: "Today's aura", countUp: true)
+            Orb(hue: store.profile?.orbHue, size: Orb.Size.hero, value: today.aura, label: "Today's aura", animate: true, interactive: true, countUp: true)
                 .padding(.top, 14)
 
             Button {
@@ -63,7 +66,7 @@ struct TodayView: View {
                 if let challengeID = today.activeChallengeID {
                     push(.duelDetail(challengeID: challengeID))
                 } else {
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                    withAnimation(.auraStandard) {
                         store.tab = .arena
                     }
                 }
@@ -71,11 +74,11 @@ struct TodayView: View {
                 HStack(spacing: 4) {
                     let delta = today.deltaFromYesterday
                     Text("\(delta < 0 ? "▼" : "▲") \(abs(delta)) from yesterday ·")
-                        .font(.hanken(.bold, 13, relativeTo: .footnote))
+                        .font(.rounded(.bold, 13, relativeTo: .footnote))
                         .foregroundStyle(delta < 0 ? Aura.muted : Aura.sage)
                     if let duelLine = today.duelLine {
                         Text("\(duelLine) ›")
-                            .font(.hanken(.extraBold, 13, relativeTo: .footnote))
+                            .font(.rounded(.heavy, 13, relativeTo: .footnote))
                             .foregroundStyle(Aura.terra)
                     }
                 }
@@ -83,6 +86,11 @@ struct TodayView: View {
             .buttonStyle(.tapScale)
         }
         .frame(maxWidth: .infinity)
+        .scrollTransition(.interactive) { content, phase in
+            content
+                .scaleEffect(1 - 0.12 * abs(phase.value))
+                .opacity(1 - 0.3 * abs(phase.value))
+        }
     }
 
     // MARK: Metric rings
@@ -128,7 +136,7 @@ struct TodayView: View {
     private var loadingPlaceholder: some View {
         VStack {
             Spacer(minLength: 220)
-            Orb(size: 176, style: .dim)
+            Orb(size: Orb.Size.hero, style: .dim)
                 .frame(maxWidth: .infinity)
             Spacer()
         }
@@ -161,21 +169,21 @@ struct TimelineRow: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.time)
-                        .font(.hanken(.bold, 11, relativeTo: .caption))
+                        .font(.rounded(.bold, 11, relativeTo: .caption))
                         .kerning(0.3)
                         .foregroundStyle(Aura.muted)
                     Text(entry.title)
-                        .font(.hanken(.extraBold, 15, relativeTo: .body))
+                        .font(.rounded(.heavy, 15, relativeTo: .body))
                         .foregroundStyle(Aura.ink)
                     Text(entry.detail)
-                        .font(.hanken(.semiBold, 13, relativeTo: .footnote))
+                        .font(.rounded(.semibold, 13, relativeTo: .footnote))
                         .foregroundStyle(Aura.muted)
                 }
 
                 Spacer(minLength: 12)
 
                 Text(entry.value)
-                    .font(.hanken(.extraBold, 14, relativeTo: .subheadline))
+                    .font(.rounded(.heavy, 15, relativeTo: .subheadline))
                     .foregroundStyle(Aura.terra)
                     .padding(.top, 2)
             }

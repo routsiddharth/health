@@ -25,6 +25,8 @@ struct LeagueMeDTO: Decodable, Sendable {
 struct StandingsResponseDTO: Decodable, Sendable {
     var league: StandingsLeagueDTO
     var season: StandingsSeasonDTO
+    /// Scored days this season, oldest first — x-axis for row `series`.
+    var seriesDays: [String]?
     var thisWeek: [StandingRowDTO]
     var allTime: [StandingRowDTO]
 }
@@ -49,6 +51,8 @@ struct StandingRowDTO: Decodable, Sendable {
     var losses: Int?
     var streak: Int?
     var isMe: Bool
+    /// Cumulative aura per scored day — this_week rows only.
+    var series: [Int]?
 }
 
 /// `GET /seasons/{id}/recap` response.
@@ -62,6 +66,25 @@ struct RecapDTO: Decodable, Sendable {
 struct RecapMeDTO: Decodable, Sendable {
     var auraTotal: Int
     var rank: Int?
+    var streakDays: Int
+    var avgSleepSeconds: Int?
+}
+
+/// `GET /me/recap` response — the personal weekly recap, never gated
+/// behind circle membership (arena-pulse-plan.md §12 fix).
+struct MyRecapDTO: Decodable, Sendable {
+    var weeksAgo: Int
+    var weekNumber: Int
+    var startsAt: String
+    var endsAt: String
+    var hasEarlier: Bool
+    var me: MyRecapStatsDTO
+}
+
+struct MyRecapStatsDTO: Decodable, Sendable {
+    var auraTotal: Int
+    var rank: Int?
+    var leagueName: String?
     var streakDays: Int
     var avgSleepSeconds: Int?
 }

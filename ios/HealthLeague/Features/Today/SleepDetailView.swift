@@ -8,7 +8,6 @@ struct SleepDetailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var detail: SleepDetail?
-    @State private var barsShown = false
 
     var body: some View {
         AuraScreen {
@@ -17,10 +16,9 @@ struct SleepDetailView: View {
             if let detail {
                 VStack(spacing: 6) {
                     Text("\(detail.score)")
-                        .font(.hanken(.extraBold, 58, relativeTo: .largeTitle))
-                        .kerning(-1.5)
+                        .font(.serif(64, relativeTo: .largeTitle))
+                        .kerning(-1)
                         .foregroundStyle(Aura.sleep)
-                        .monospacedDigit()
                     KickerText(text: detail.durationLine, size: 11.5)
                 }
                 .frame(maxWidth: .infinity)
@@ -32,7 +30,12 @@ struct SleepDetailView: View {
                     .padding(.top, 16)
                     .padding(.bottom, 6)
 
-                chart(detail)
+                AuraBars(
+                    values: detail.lastSevenNights,
+                    color: Aura.sleep,
+                    tickLabels: Self.lastSevenNightLabels()
+                )
+                .padding(.top, 6)
 
                 VStack(spacing: 0) {
                     statLine("Deep sleep", detail.deepSleep)
@@ -49,54 +52,29 @@ struct SleepDetailView: View {
         }
         .task {
             detail = try? await store.api.sleepDetail()
-            if reduceMotion {
-                barsShown = true
-            } else {
-                withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1)) {
-                    barsShown = true
-                }
-            }
         }
     }
 
-    /// 7-night bar chart — CSS `.chart`; bars grow from the baseline.
-    private func chart(_ detail: SleepDetail) -> some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            ForEach(Array(detail.lastSevenNights.enumerated()), id: \.offset) { index, height in
-                let isLast = index == detail.lastSevenNights.count - 1
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 6, bottomLeadingRadius: 3,
-                    bottomTrailingRadius: 3, topTrailingRadius: 6,
-                    style: .continuous
-                )
-                .fill(Aura.sleep.opacity(isLast ? 1 : 0.3))
-                .frame(maxWidth: .infinity)
-                .frame(height: barsShown ? 104 * height : 4)
-                .animation(
-                    reduceMotion
-                        ? nil
-                        : .spring(response: 0.55, dampingFraction: 0.8).delay(0.05 * Double(index)),
-                    value: barsShown
-                )
-            }
+    /// Weekday letters for the trailing 7 nights, oldest first, ending today.
+    private static func lastSevenNightLabels(today: Date = .now) -> [String] {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEEEE"
+        return (0..<7).reversed().map { daysAgo in
+            formatter.string(from: Calendar.current.date(byAdding: .day, value: -daysAgo, to: today) ?? today)
         }
-        .frame(height: 104, alignment: .bottom)
-        .padding(.top, 6)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Sleep scores for the last 7 nights")
     }
 
     private func statLine(_ label: String, _ value: String) -> some View {
         HStack {
             Text(label)
-                .font(.hanken(.bold, 14, relativeTo: .body))
+                .font(.rounded(.bold, 15, relativeTo: .body))
                 .foregroundStyle(Aura.ink)
             Spacer()
             Text(value)
-                .font(.hanken(.extraBold, 14, relativeTo: .body))
+                .font(.rounded(.heavy, 15, relativeTo: .body))
                 .foregroundStyle(Aura.ink)
                 .monospacedDigit()
         }
-        .padding(.vertical, 13)
+        .padding(.vertical, 12)
     }
 }

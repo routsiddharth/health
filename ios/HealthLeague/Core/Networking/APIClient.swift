@@ -1,16 +1,21 @@
 import Foundation
+import SwiftUI
 
 /// The app's data boundary. V1 runs entirely against `MockAPIClient`;
 /// the live Supabase-backed client swaps in later touching only DI wiring.
 protocol APIClient: Sendable {
     func todaySnapshot() async throws -> TodaySnapshot
     func sleepDetail() async throws -> SleepDetail
-    func duelState() async throws -> DuelState
     func chatThread() async throws -> ChatThread
     func circleStandings() async throws -> CircleStandings
     func profile() async throws -> UserProfile
+    func updateOrbHue(_ hue: Int) async throws
+    func connections() async throws -> [DataSource]
+    func setSourceConnected(_ source: String, connected: Bool) async throws
+    func deleteAccount() async throws
     func trophyCase() async throws -> TrophyCase
-    func weeklyRecap() async throws -> WeeklyRecap
+    /// Personal recap — `weeksAgo` 0 is the current in-progress week.
+    func weeklyRecap(weeksAgo: Int) async throws -> WeeklyRecap
     func inviteInfo() async throws -> InviteInfo
 
     // MARK: Arena / People (Stage 1)
@@ -24,6 +29,7 @@ protocol APIClient: Sendable {
     func acceptFriend(id: String) async throws
     func declineFriend(id: String) async throws
     func challenge(userID: String) async throws -> String   // returns new challenge id
+    func createCircle(name: String) async throws -> String  // returns new league id
 
     // MARK: Pulse (Stage 2)
 
@@ -90,26 +96,6 @@ struct MockAPIClient: APIClient {
         )
     }
 
-    func duelState() async throws -> DuelState {
-        try await Task.sleep(for: latency)
-        return DuelState(
-            opponentName: "Jordan",
-            opponentInitial: "J",
-            opponentPalette: .periwinkle,
-            kickerLine: "Day 3 of 7 · pride only",
-            myScore: 847,
-            opponentScore: 812,
-            categories: [
-                .init(name: "Sleep", mine: 92, theirs: 80, winning: true),
-                .init(name: "Activity", mine: 78, theirs: 88, winning: false),
-                .init(name: "Recovery", mine: 84, theirs: 72, winning: true),
-                .init(name: "Diet", mine: 71, theirs: 64, winning: true),
-                .init(name: "Screen time", mine: 63, theirs: 79, winning: false),
-            ],
-            unreadLine: "Jordan sent a message"
-        )
-    }
-
     func chatThread() async throws -> ChatThread {
         try await Task.sleep(for: latency)
         return ChatThread(
@@ -129,29 +115,30 @@ struct MockAPIClient: APIClient {
         try await Task.sleep(for: latency)
         return CircleStandings(
             clubLine: "Recovery Club · week 14",
+            dayLabels: ["M", "T", "W"],
             thisWeek: [
                 .init(rank: 1, initial: "M", name: "You", subtitle: "12-day streak · best sleep",
-                      score: "5,942", isMe: true, palette: .terra),
+                      score: "5,942", isMe: true, hue: 214, series: [812, 1660, 2497]),
                 .init(rank: 2, initial: "J", name: "Jordan", subtitle: "On a comeback",
-                      score: "5,610", palette: .periwinkle),
+                      score: "5,610", hue: 40, series: [790, 1571, 2380]),
                 .init(rank: 3, initial: "K", name: "Mika", subtitle: "Longest move streak",
-                      score: "5,488", palette: .sage),
+                      score: "5,488", hue: 150, series: [845, 1502, 2361]),
                 .init(rank: 4, initial: "S", name: "Sara", subtitle: "Rest day",
-                      score: "5,201", palette: .rose),
+                      score: "5,201", hue: 320, series: [610, 1355, 2118]),
                 .init(rank: 5, initial: "T", name: "Theo", subtitle: "New this week",
-                      score: "4,930", palette: .gold),
+                      score: "4,930", hue: 210, series: [702, 1287, 2004]),
             ],
             allTime: [
                 .init(rank: 1, initial: "J", name: "Jordan", subtitle: "3 seasons · 21 duels",
-                      score: "84,210", palette: .periwinkle),
+                      score: "84,210", hue: 40),
                 .init(rank: 2, initial: "M", name: "You", subtitle: "23 duels won · 14 trophies",
-                      score: "82,940", isMe: true, palette: .terra),
+                      score: "82,940", isMe: true, hue: 214),
                 .init(rank: 3, initial: "K", name: "Mika", subtitle: "Move machine",
-                      score: "79,110", palette: .sage),
+                      score: "79,110", hue: 150),
                 .init(rank: 4, initial: "S", name: "Sara", subtitle: "Most improved",
-                      score: "71,300", palette: .rose),
+                      score: "71,300", hue: 320),
                 .init(rank: 5, initial: "T", name: "Theo", subtitle: "Rookie season",
-                      score: "38,020", palette: .gold),
+                      score: "38,020", hue: 210),
             ]
         )
     }
@@ -173,6 +160,26 @@ struct MockAPIClient: APIClient {
         )
     }
 
+    func updateOrbHue(_ hue: Int) async throws {
+        try await Task.sleep(for: latency)
+    }
+
+    func connections() async throws -> [DataSource] {
+        try await Task.sleep(for: latency)
+        return [
+            DataSource(emoji: "❤️", name: "Apple Health", subtitle: "Sleep, activity, heart, recovery", tint: Aura.SourceTint.appleHealth, status: .toggleable(true)),
+            DataSource(emoji: "📱", name: "Screen Time", subtitle: "Daily digital load", tint: Aura.SourceTint.screenTime, status: .toggleable(!isEmpty)),
+        ]
+    }
+
+    func setSourceConnected(_ source: String, connected: Bool) async throws {
+        try await Task.sleep(for: latency)
+    }
+
+    func deleteAccount() async throws {
+        try await Task.sleep(for: latency)
+    }
+
     func trophyCase() async throws -> TrophyCase {
         try await Task.sleep(for: latency)
         return TrophyCase(
@@ -192,17 +199,19 @@ struct MockAPIClient: APIClient {
         )
     }
 
-    func weeklyRecap() async throws -> WeeklyRecap {
+    func weeklyRecap(weeksAgo: Int) async throws -> WeeklyRecap {
         try await Task.sleep(for: latency)
         return WeeklyRecap(
-            kicker: "Week 14 · privacy-safe",
-            headline: "You out-rested\nthe whole circle.",
-            stats: [
-                .init(value: "5,942", label: "Weekly aura"),
-                .init(value: "#1", label: "Circle rank"),
-                .init(value: "7h 41m", label: "Avg sleep"),
-                .init(value: "12", label: "Day streak"),
-            ]
+            weeksAgo: weeksAgo,
+            weekRangeLabel: weeksAgo == 0 ? "JUN 29 – JUL 5" : "JUN 22 – JUN 28",
+            hasEarlier: weeksAgo < 3,
+            headline: weeksAgo == 0 ? "12 days strong.\nThat's a real streak." : "A week in the books.",
+            auraTotal: weeksAgo == 0 ? 5942 : 5410,
+            streakDays: weeksAgo == 0 ? 12 : 5,
+            avgSleepLabel: "7h 41m",
+            rank: (weeksAgo == 0 && !isEmpty) ? 1 : nil,
+            leagueName: (weeksAgo == 0 && !isEmpty) ? "Recovery Club" : nil,
+            orbHue: 214
         )
     }
 
@@ -212,9 +221,9 @@ struct MockAPIClient: APIClient {
             link: "aura.app/m/maya-4f2",
             contacts: [
                 .init(initial: "A", name: "Alex Rivera", subtitle: "Also uses Apple Health",
-                      palette: .lavender),
+                      hue: 255),
                 .init(initial: "P", name: "Priya N.", subtitle: "In 2 mutual circles",
-                      palette: .gold),
+                      hue: 45),
             ]
         )
     }
@@ -255,7 +264,11 @@ struct MockAPIClient: APIClient {
             opponent: Self.jordan,
             kickerLine: "Day 3 of 7 · pride only",
             myScore: 847, opponentScore: 812,
-            series: [12, 28, 20, 35],
+            series: [
+                DuelSeriesPoint(dayLabel: "M", dayName: "Monday", mine: 268, theirs: 281),
+                DuelSeriesPoint(dayLabel: "T", dayName: "Tuesday", mine: 545, theirs: 570),
+                DuelSeriesPoint(dayLabel: "W", dayName: "Wednesday", mine: 847, theirs: 812),
+            ],
             categories: [
                 .init(name: "Sleep", mine: 92, theirs: 80, winning: true),
                 .init(name: "Activity", mine: 78, theirs: 88, winning: false),
@@ -311,6 +324,11 @@ struct MockAPIClient: APIClient {
     func challenge(userID: String) async throws -> String {
         try await Task.sleep(for: latency)
         return "duel-new"
+    }
+
+    func createCircle(name: String) async throws -> String {
+        try await Task.sleep(for: latency)
+        return "circle-new"
     }
 
     // MARK: Pulse (Stage 2)

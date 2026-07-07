@@ -4,9 +4,12 @@ import SwiftUI
 /// friend" kept first-class (arena-pulse-plan.md §4.1).
 struct ArenaView: View {
     var push: (Route) -> Void
+    var zoomNS: Namespace.ID
 
     @Environment(AppStore.self) private var store
     @State private var segment = 0
+    @State private var challengingID: String?
+    @State private var showCreateCircle = false
 
     var body: some View {
         AuraScreen(clearsTabBar: true) {
@@ -37,8 +40,15 @@ struct ArenaView: View {
             }
         }
         .task { await store.loadArena() }
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: store.arena == nil)
+        .task { await store.loadProfile() }
+        .animation(.auraGentle, value: store.arena == nil)
         .onAppear { segment = store.initialArenaSegment }
+        .sheet(isPresented: $showCreateCircle) {
+            CreateCircleView { newLeagueID in
+                Task { await store.loadArena(force: true) }
+                push(.circleDetail(leagueID: newLeagueID))
+            }
+        }
     }
 
     // MARK: Duels
@@ -49,23 +59,28 @@ struct ArenaView: View {
             push(.people(segment: .find))
         }
         .padding(.bottom, 16)
+        .cascadeIn(0)
 
         ForEach(arena.activeDuels) { duel in
             Button {
                 push(.duelDetail(challengeID: duel.id))
             } label: {
                 activeDuelHero(duel)
+                    .zoomSource(id: "duel-\(duel.id)", in: zoomNS)
             }
             .buttonStyle(.tapScale)
             .padding(.bottom, 14)
+            .cascadeIn(1)
         }
 
         if !arena.suggestedRivals.isEmpty {
             SectionLabel(text: "Suggested rivals")
                 .padding(.bottom, 10)
-            VStack(spacing: 9) {
-                ForEach(arena.suggestedRivals) { rival in
+                .cascadeIn(2)
+            VStack(spacing: 10) {
+                ForEach(Array(arena.suggestedRivals.enumerated()), id: \.element.id) { index, rival in
                     rivalRow(rival)
+                        .cascadeIn(3 + index)
                 }
             }
         } else if arena.activeDuels.isEmpty {
@@ -80,7 +95,7 @@ struct ArenaView: View {
         }
 
         Text("Duels are pride-only — best of 7 days across 5 dimensions.")
-            .font(.hanken(.semiBold, 10.5, relativeTo: .caption2))
+            .font(.rounded(.semibold, 10, relativeTo: .caption2))
             .foregroundStyle(Aura.muted)
             .padding(.top, 16)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -89,25 +104,25 @@ struct ArenaView: View {
     private func activeDuelHero(_ duel: DuelSummary) -> some View {
         HStack {
             VStack(spacing: 8) {
-                Orb(hue: 214, size: 68, value: duel.myScore)
-                Text("You").font(.hanken(.extraBold, 12, relativeTo: .footnote)).foregroundStyle(Aura.ink)
+                Orb(hue: store.profile?.orbHue ?? 214, size: Orb.Size.duel, value: duel.myScore)
+                Text("You").font(.rounded(.heavy, 12, relativeTo: .footnote)).foregroundStyle(Aura.ink)
             }
             Spacer()
             VStack(spacing: 3) {
                 Text(duel.myScore >= duel.opponentScore ? "You +\(duel.myScore - duel.opponentScore)" : "\(duel.opponent.name) +\(duel.opponentScore - duel.myScore)")
-                    .font(.hanken(.extraBold, 13, relativeTo: .footnote))
+                    .font(.rounded(.heavy, 13, relativeTo: .footnote))
                     .foregroundStyle(Aura.terra)
                 Text(duel.kickerLine)
-                    .font(.hanken(.semiBold, 10, relativeTo: .caption2))
+                    .font(.rounded(.semibold, 10, relativeTo: .caption2))
                     .foregroundStyle(Aura.muted)
                 Text("Open duel →")
-                    .font(.hanken(.bold, 11, relativeTo: .caption))
+                    .font(.rounded(.bold, 11, relativeTo: .caption))
                     .foregroundStyle(Aura.terra)
             }
             Spacer()
             VStack(spacing: 8) {
-                Orb(hue: duel.opponent.hue, size: 68, value: duel.opponentScore, style: .dim)
-                Text(duel.opponent.name).font(.hanken(.extraBold, 12, relativeTo: .footnote)).foregroundStyle(Aura.ink)
+                Orb(hue: duel.opponent.hue, size: Orb.Size.duel, value: duel.opponentScore, style: .dim)
+                Text(duel.opponent.name).font(.rounded(.heavy, 12, relativeTo: .footnote)).foregroundStyle(Aura.ink)
             }
         }
         .padding(16)
@@ -116,33 +131,50 @@ struct ArenaView: View {
 
     private func rivalRow(_ rival: RivalSuggestion) -> some View {
         HStack(spacing: 12) {
-            Orb(hue: rival.person.hue, size: 40, initials: String(rival.person.name.prefix(1)))
+            Orb(hue: rival.person.hue, size: Orb.Size.row, initials: String(rival.person.name.prefix(1)))
             VStack(alignment: .leading, spacing: 1) {
                 Text(rival.person.name)
-                    .font(.hanken(.extraBold, 14.5, relativeTo: .body))
+                    .font(.rounded(.heavy, 15, relativeTo: .body))
                     .foregroundStyle(Aura.ink)
                 Text(rival.reason)
-                    .font(.hanken(.semiBold, 11.5, relativeTo: .caption))
+                    .font(.rounded(.semibold, 11, relativeTo: .caption))
                     .foregroundStyle(Aura.muted)
             }
             Spacer()
             Button {
-                Task {
-                    _ = try? await store.api.challenge(userID: rival.id)
-                }
+                Task { await sendChallenge(to: rival) }
             } label: {
-                Text("Duel")
-                    .font(.hanken(.extraBold, 12, relativeTo: .footnote))
+                Group {
+                    if challengingID == rival.id {
+                        ProgressView().tint(.white)
+                    } else {
+                        Text("Duel")
+                            .font(.rounded(.heavy, 12, relativeTo: .footnote))
+                    }
+                }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .background(Capsule().fill(Aura.terra))
             }
             .buttonStyle(.tapScale)
+            .disabled(challengingID != nil)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 12)
         .auraCard(radius: Aura.Radius.row)
+    }
+
+    private func sendChallenge(to rival: RivalSuggestion) async {
+        challengingID = rival.id
+        defer { challengingID = nil }
+        do {
+            let challengeID = try await store.api.challenge(userID: rival.id)
+            await store.loadArena(force: true)
+            push(.duelDetail(challengeID: challengeID))
+        } catch {
+            // Arena stays put; the button just re-enables so they can retry.
+        }
     }
 
     // MARK: Circles
@@ -154,7 +186,7 @@ struct ArenaView: View {
                 headline: "No circles yet.",
                 subtitle: "Circles are your weekly leaderboard — friends, family, or your gym.",
                 ctaTitle: "Start a circle",
-                onCTA: {}
+                onCTA: { showCreateCircle = true }
             )
         } else {
             VStack(spacing: 10) {
@@ -163,17 +195,18 @@ struct ArenaView: View {
                         push(.circleDetail(leagueID: circle.id))
                     } label: {
                         circleCard(circle)
+                            .zoomSource(id: "circle-\(circle.id)", in: zoomNS)
                     }
                     .buttonStyle(.tapScale)
                 }
             }
 
             Button {
-                // Create/join sheet is a follow-up affordance.
+                showCreateCircle = true
             } label: {
                 HStack {
                     Text("Start or join a circle")
-                        .font(.hanken(.bold, 13.5, relativeTo: .subheadline))
+                        .font(.rounded(.bold, 13, relativeTo: .subheadline))
                         .foregroundStyle(Aura.muted)
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -181,7 +214,7 @@ struct ArenaView: View {
                         .foregroundStyle(Aura.muted)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 13)
+                .padding(.vertical, 12)
                 .auraCard(radius: Aura.Radius.row)
             }
             .buttonStyle(.tapScale)
@@ -199,12 +232,12 @@ struct ArenaView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(circle.name)
-                        .font(.hanken(.extraBold, 15, relativeTo: .body))
+                        .font(.rounded(.heavy, 15, relativeTo: .body))
                         .foregroundStyle(Aura.ink)
                     MovementBadge(delta: circle.delta == 0 ? nil : circle.delta)
                 }
                 Text(circleSubtitle(circle))
-                    .font(.hanken(.semiBold, 11.5, relativeTo: .caption))
+                    .font(.rounded(.semibold, 11, relativeTo: .caption))
                     .foregroundStyle(Aura.muted)
                 AvatarStack(people: circle.memberHues.enumerated().map {
                     PersonRef(id: "\(circle.id)-\($0.offset)", name: "", handle: nil, hue: $0.element)
@@ -216,12 +249,12 @@ struct ArenaView: View {
 
             if let score = circle.totalScore {
                 Text(score.formatted())
-                    .font(.hanken(.extraBold, 16, relativeTo: .body))
+                    .font(.rounded(.heavy, 15, relativeTo: .body))
                     .foregroundStyle(Aura.ink)
                     .monospacedDigit()
             }
         }
-        .padding(14)
+        .padding(16)
         .auraCard()
     }
 

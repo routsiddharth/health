@@ -106,7 +106,9 @@ final class AppStore {
         case "welcome": phase = .welcome
         case "connect": phase = .connect
         case "today": phase = .main; tab = .today
-        case "arena", "arena-duels", "duel": phase = .main; tab = .arena
+        case "arena", "arena-duels": phase = .main; tab = .arena
+        case "duel": phase = .main; tab = .arena; initialRoute = .duelDetail(challengeID: "duel-1")
+        case "circle-detail": phase = .main; tab = .arena; initialArenaSegment = 1; initialRoute = .circleDetail(leagueID: "circle-1")
         case "arena-circles", "circle": phase = .main; tab = .arena; initialArenaSegment = 1
         case "pulse": phase = .main; tab = .pulse
         case "you": phase = .main; tab = .you
@@ -116,6 +118,8 @@ final class AppStore {
         case "invite": phase = .main; tab = .arena; initialRoute = .invite
         case "recap": phase = .main; tab = .you; initialRoute = .recap
         case "trophies": phase = .main; tab = .you; initialRoute = .trophies
+        case "connected-sources": phase = .main; tab = .you; initialRoute = .connectedSources
+        case "privacy": phase = .main; tab = .you; initialRoute = .privacy
         case "people": phase = .main; tab = .arena; initialRoute = .people(segment: .friends)
         case "requests": phase = .main; tab = .arena; initialRoute = .people(segment: .requests)
         case "compose": phase = .main; tab = .pulse; presentComposeOnAppear = true
@@ -293,7 +297,7 @@ final class AppStore {
         authError = nil
         UserDefaults.standard.removeObject(forKey: Self.completedConnectKey)
         clearHealthLocalState()
-        withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
+        withAnimation(.auraGentle) {
             phase = .welcome
         }
     }
@@ -310,14 +314,14 @@ final class AppStore {
     }
 
     func completeWelcome() {
-        withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
+        withAnimation(.auraGentle) {
             phase = .connect
         }
     }
 
     func completeConnect() {
         UserDefaults.standard.set(true, forKey: Self.completedConnectKey)
-        withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
+        withAnimation(.auraGentle) {
             phase = .main
         }
     }

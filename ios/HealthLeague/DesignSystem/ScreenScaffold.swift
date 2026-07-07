@@ -62,11 +62,11 @@ struct Bubble: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         case .system:
             Text(text)
-                .font(.hanken(.extraBold, 11.5, relativeTo: .caption))
+                .font(.rounded(.heavy, 11, relativeTo: .caption))
                 .kerning(0.2)
                 .foregroundStyle(Aura.winGreen)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 11)
+                .padding(.vertical, 12)
                 .padding(.horizontal, 14)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -77,10 +77,10 @@ struct Bubble: View {
 
     private var base: some View {
         Text(text)
-            .font(.hanken(.semiBold, 13.5, relativeTo: .subheadline))
+            .font(.rounded(.semibold, 13, relativeTo: .subheadline))
             .foregroundStyle(kind == .me ? .white : Aura.ink)
             .lineSpacing(3)
-            .padding(.vertical, 11)
+            .padding(.vertical, 12)
             .padding(.horizontal, 14)
             .frame(maxWidth: 300, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -95,7 +95,7 @@ struct NudgeBar: View {
     var body: some View {
         HStack(spacing: 9) {
             Text(placeholder)
-                .font(.hanken(.semiBold, 13, relativeTo: .footnote))
+                .font(.rounded(.semibold, 13, relativeTo: .footnote))
                 .foregroundStyle(Aura.muted)
             Spacer()
             Button {
@@ -103,7 +103,7 @@ struct NudgeBar: View {
                 onSend()
             } label: {
                 Text("Send")
-                    .font(.hanken(.extraBold, 13, relativeTo: .footnote))
+                    .font(.rounded(.heavy, 13, relativeTo: .footnote))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 9)

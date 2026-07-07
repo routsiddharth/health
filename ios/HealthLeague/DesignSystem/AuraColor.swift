@@ -32,8 +32,6 @@ enum Aura {
     static let terraDeep = Color(hex: 0xC25F3C)
     /// Positive / calm — `--sage`
     static let sage = Color(hex: 0x7FA98A)
-    /// Mauve accent — `--mauve`
-    static let mauve = Color(hex: 0x6E5A6B)
 
     // MARK: Metric category colors
     static let sleep = Color(hex: 0x8B93D6)
@@ -43,78 +41,80 @@ enum Aura {
     static let screen = Color(hex: 0xC58BA8)
 
     // MARK: Secondary ink shades (body copy on warm paper)
-    static let inkSoft = Color(hex: 0x5F564B)   // .c-sub
     static let inkWarm = Color(hex: 0x6A6055)   // welcome body
     static let inkChip = Color(hex: 0x7A6F62)   // src-chip text
     static let winGreen = Color(hex: 0x5F8A6D)  // "You win" chip text
+
+    /// Destructive actions — a deeper, warmer red than system red so
+    /// delete/error states still sit on the warm-paper palette.
+    static let danger = Color(hex: 0xB0453A)
+
+    // MARK: Data-source tile tints (single source of truth — used by
+    // onboarding Connect, Connected Sources, and both API clients)
+    enum SourceTint {
+        static let appleHealth = Color(hex: 0xFFE0E4)
+        static let whoop = Color(hex: 0xE6EFE9)
+        static let screenTime = Color(hex: 0xE7E8F6)
+        static let oura = Color(hex: 0xF3ECDD)
+        static let googleFit = Color(hex: 0xEAE7E0)
+    }
 
     // MARK: Component tints
     static let toggleOff = Color(hex: 0xDED3C2)
     static let goldDeep = Color(hex: 0xD89A3E)      // streak banner gradient end
     static let goldInk = Color(hex: 0x4A3410)       // streak banner text
-    static let recapMauve = Color(hex: 0xA58EC5)    // recap gradient end
     static let shareTerra = Color(hex: 0xB3532F)    // recap share-button text
 
     // MARK: Gradients
-    /// The signature orb fill — `radial-gradient(circle at 34% 27%, ...)`
-    static let orbStops: [Gradient.Stop] = [
-        .init(color: Color(hex: 0xF9E8D5), location: 0.00),
-        .init(color: Color(hex: 0xE8AE83), location: 0.40),
-        .init(color: Color(hex: 0xD190A2), location: 0.68),
-        .init(color: Color(hex: 0x9A8FC9), location: 1.00),
-    ]
-    /// Dimmed (opponent / idle) orb fill
-    static let orbDimStops: [Gradient.Stop] = [
-        .init(color: Color(hex: 0xEFE4D6), location: 0.00),
-        .init(color: Color(hex: 0xCDBFD0), location: 0.55),
-        .init(color: Color(hex: 0xB3AAC9), location: 1.00),
-    ]
-    /// Orb halo shadow color (periwinkle)
-    static let orbGlow = Color(hex: 0x9A8FC9)
-
-    /// Primary CTA gradient — `linear-gradient(120deg, #CE6D45, #c25f3c)`
-    static let ctaGradient = LinearGradient(
-        colors: [terra, terraDeep],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
-    /// Weekly recap card — `linear-gradient(165deg, #CE6D45, #a58ec5)`
-    static let recapGradient = LinearGradient(
-        colors: [terra, recapMauve],
-        startPoint: .top, endPoint: .bottom
-    )
     /// Streak banner — `linear-gradient(120deg, #E5B45C, #d89a3e)`
     static let streakGradient = LinearGradient(
         colors: [diet, goldDeep],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
-    /// Profile avatar — `linear-gradient(135deg, #e9cba8, #d6a074)`
-    static let faceGradient = LinearGradient(
-        colors: [Color(hex: 0xE9CBA8), Color(hex: 0xD6A074)],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
-    static let faceInk = Color(hex: 0x5A3D28)
-
-    /// Avatar gradient palette used across circle standings & chat.
-    static func avatarGradient(_ palette: AvatarPalette) -> LinearGradient {
+    /// A full-bleed, hue-derived wallpaper gradient — the same tonal-aurora
+    /// family as `Orb` (one hue, varied only through lightness/saturation),
+    /// but tuned dark enough end-to-end to hold white text anywhere on the
+    /// screen (the recap card and any other hero surface that wants "the
+    /// orb's color as the whole background").
+    static func auroraGradient(hue: Double) -> LinearGradient {
         LinearGradient(
-            colors: palette.colors,
-            startPoint: .topLeading, endPoint: .bottomTrailing
+            colors: [
+                hslColor(hue: hue - 6, saturation: 0.55, lightness: 0.56),
+                hslColor(hue: hue, saturation: 0.58, lightness: 0.40),
+                hslColor(hue: hue + 8, saturation: 0.60, lightness: 0.22),
+            ],
+            startPoint: .top, endPoint: .bottom
+        )
+    }
+
+    /// A user's identity hue as a chart-line color — deeper and less
+    /// saturated than the orb body so a 2.4pt stroke holds up on warm paper.
+    static func lineTone(hue: Double) -> Color {
+        hslColor(hue: hue, saturation: 0.52, lightness: 0.44)
+    }
+
+    /// HSL (matching the CSS/aura-orb.js formula) → SwiftUI Color.
+    /// `Color(hue:saturation:brightness:)` is HSB, not HSL, hence this.
+    static func hslColor(hue: Double, saturation: Double, lightness: Double) -> Color {
+        let h = hue.truncatingRemainder(dividingBy: 360) / 360
+        let hNorm = h < 0 ? h + 1 : h
+        guard saturation > 0 else { return Color(.sRGB, white: lightness, opacity: 1) }
+        let q = lightness < 0.5 ? lightness * (1 + saturation) : lightness + saturation - lightness * saturation
+        let p = 2 * lightness - q
+        func channel(_ t: Double) -> Double {
+            var t = t
+            if t < 0 { t += 1 }
+            if t > 1 { t -= 1 }
+            if t < 1 / 6 { return p + (q - p) * 6 * t }
+            if t < 1 / 2 { return q }
+            if t < 2 / 3 { return p + (q - p) * (2 / 3 - t) * 6 }
+            return p
+        }
+        return Color(
+            .sRGB,
+            red: channel(hNorm + 1 / 3), green: channel(hNorm), blue: channel(hNorm - 1 / 3),
+            opacity: 1
         )
     }
 }
 
-/// Named avatar gradients from the prototype's circle standings.
-enum AvatarPalette {
-    case terra, periwinkle, sage, rose, gold, lavender
-
-    var colors: [Color] {
-        switch self {
-        case .terra: [Color(hex: 0xCE6D45), Color(hex: 0xE0906B)]
-        case .periwinkle: [Color(hex: 0x6E7BC0), Color(hex: 0x8B93D6)]
-        case .sage: [Color(hex: 0x7FA98A), Color(hex: 0x9CC0A8)]
-        case .rose: [Color(hex: 0xC58BA8), Color(hex: 0xDCA8C1)]
-        case .gold: [Color(hex: 0xE5B45C), Color(hex: 0xEFC984)]
-        case .lavender: [Color(hex: 0x8B93D6), Color(hex: 0xA7AEE0)]
-        }
-    }
-}

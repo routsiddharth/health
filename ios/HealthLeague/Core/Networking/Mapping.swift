@@ -231,46 +231,6 @@ enum Mapping {
         "diet": "Diet", "screen": "Screen time",
     ]
 
-    static func duelState(challenge: ChallengeDTO?, myID: UUID, now: Date = .now) -> DuelState {
-        guard let challenge else {
-            return DuelState(
-                opponentName: "—", opponentInitial: "?", opponentPalette: .periwinkle,
-                kickerLine: "No duel running", myScore: 0, opponentScore: 0,
-                categories: [], unreadLine: "", hasOpponent: false
-            )
-        }
-        let sides = sides(of: challenge, myID: myID)
-        let opponentName = firstName(of: sides.opponent)
-
-        // "Day N of M" from the challenge window.
-        var kicker = challenge.type.capitalized + " duel"
-        if let start = ISODate.parse(challenge.startsAt), let end = ISODate.parse(challenge.endsAt) {
-            let total = max(1, Int(ceil(end.timeIntervalSince(start) / 86400)))
-            let day = min(total, max(1, Int(now.timeIntervalSince(start) / 86400) + 1))
-            kicker = "Day \(day) of \(total) · \(challenge.type) duel"
-        }
-
-        let categories = challenge.categories.map { category in
-            let mine = sides.myToday[category] ?? 0
-            let theirs = sides.theirToday[category] ?? 0
-            return DuelCategory(
-                name: categoryDisplayNames[category] ?? category.capitalized,
-                mine: mine, theirs: theirs, winning: mine >= theirs
-            )
-        }
-
-        return DuelState(
-            opponentName: opponentName,
-            opponentInitial: String(opponentName.prefix(1)).uppercased(),
-            opponentPalette: palette(for: sides.opponent.id),
-            kickerLine: kicker,
-            myScore: sides.myTotal,
-            opponentScore: sides.theirTotal,
-            categories: categories,
-            unreadLine: "Trash talk & auto-highlights"
-        )
-    }
-
     /// Orb-line under Today's aura: "you lead Jordan by 35".
     static func duelLine(challenge: ChallengeDTO?, myID: UUID) -> String? {
         guard let challenge else { return nil }
@@ -298,13 +258,6 @@ enum Mapping {
     static func firstName(of user: UserPublicDTO) -> String {
         user.displayName?.split(separator: " ").first.map(String.init)
             ?? user.handle ?? "Rival"
-    }
-
-    /// Deterministic avatar palette from the user's id.
-    static func palette(for id: UUID?) -> AvatarPalette {
-        let palettes: [AvatarPalette] = [.periwinkle, .sage, .rose, .gold, .lavender]
-        guard let id else { return .periwinkle }
-        return palettes[abs(id.uuidString.hashValue) % palettes.count]
     }
 
     /// Deterministic fallback hue when a profile predates `orb_hue` rollout
@@ -387,6 +340,7 @@ enum Mapping {
     static func circleStandings(_ standings: StandingsResponseDTO) -> CircleStandings {
         CircleStandings(
             clubLine: "\(standings.league.name) · week \(standings.season.weekNumber)",
+            dayLabels: (standings.seriesDays ?? []).map { weekday(fromLocalDate: $0).short },
             thisWeek: standings.thisWeek.map(member(from:)),
             allTime: standings.allTime.map(member(from:))
         )
@@ -406,7 +360,8 @@ enum Mapping {
             subtitle: subtitle,
             score: row.points.formatted(),
             isMe: row.isMe,
-            palette: row.isMe ? .terra : palette(for: row.user.id)
+            hue: row.user.orbHue ?? fallbackHue(for: row.user.id),
+            series: (row.series ?? []).map(Double.init)
         )
     }
 
@@ -418,10 +373,10 @@ enum Mapping {
         trend: [Double] = []
     ) -> UserProfile {
         let name = user.displayName ?? user.handle
-        var clubLine = "No circle yet"
+        var clubLine: String?
         if let league {
             clubLine = league.name
-            if let myRank { clubLine += " · Rank #\(myRank)" }
+            if let myRank { clubLine! += " · Rank #\(myRank)" }
         }
         return UserProfile(
             name: name,
@@ -476,24 +431,48 @@ enum Mapping {
         )
     }
 
-    static func weeklyRecap(_ recap: RecapDTO) -> WeeklyRecap {
+    /// The personal weekly recap — headline is earned from the caller's OWN
+    /// numbers (streak, aura), never phrased around circle standing; a rank
+    /// is folded in as a bonus line only when present (arena-pulse-plan.md §12).
+    static func myWeeklyRecap(_ recap: MyRecapDTO, orbHue: Double) -> WeeklyRecap {
         let headline: String
-        switch recap.me.rank {
-        case 1: headline = "You out-rested\nthe whole circle."
-        case 2, 3: headline = "On the podium.\nKeep the streak alive."
-        default: headline = "A week in the books.\nMomentum builds."
+        if recap.me.streakDays >= 7 {
+            headline = "\(recap.me.streakDays) days strong.\nThat's a real streak."
+        } else if let rank = recap.me.rank, rank == 1 {
+            headline = "Leading your circle\nthis week."
+        } else if recap.me.auraTotal > 0 {
+            headline = "Building momentum."
+        } else {
+            headline = "A quiet week.\nNext one's a fresh start."
         }
-        let sleepLabel = recap.me.avgSleepSeconds.map { durationLabel(seconds: Double($0)) } ?? "—"
         return WeeklyRecap(
-            kicker: "Week \(recap.weekNumber) · privacy-safe",
+            weeksAgo: recap.weeksAgo,
+            weekRangeLabel: weekRangeLabel(startsAt: recap.startsAt, endsAt: recap.endsAt),
+            hasEarlier: recap.hasEarlier,
             headline: headline,
-            stats: [
-                .init(value: recap.me.auraTotal.formatted(), label: "Weekly aura"),
-                .init(value: recap.me.rank.map { "#\($0)" } ?? "—", label: "Circle rank"),
-                .init(value: sleepLabel, label: "Avg sleep"),
-                .init(value: "\(recap.me.streakDays)", label: "Day streak"),
-            ]
+            auraTotal: recap.me.auraTotal,
+            streakDays: recap.me.streakDays,
+            avgSleepLabel: recap.me.avgSleepSeconds.map { durationLabel(seconds: Double($0)) } ?? "—",
+            rank: recap.me.rank,
+            leagueName: recap.me.leagueName,
+            orbHue: orbHue
         )
+    }
+
+    /// "JUL 2 – JUL 8" from two ISO instants.
+    /// Fixed "MMM d" order regardless of device locale (a locale that
+    /// day-first-formats, e.g. en_GB, would otherwise flip this to "29 JUN").
+    private static let weekRangeDayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMM d"
+        return formatter
+    }()
+
+    static func weekRangeLabel(startsAt: String, endsAt: String) -> String {
+        guard let start = ISODate.parse(startsAt), let end = ISODate.parse(endsAt) else { return "" }
+        let format = { weekRangeDayFormatter.string(from: $0).uppercased() }
+        return "\(format(start)) – \(format(end))"
     }
 
     // MARK: Arena (Stage 1)
@@ -554,13 +533,20 @@ enum Mapping {
             )
         }
         let iAmA = challenge.a.id == myID
-        let series = (challenge.series ?? []).map { point -> Double in
-            Double(iAmA ? point.gap : -point.gap)
+        let series = (challenge.series ?? []).map { point -> DuelSeriesPoint in
+            let day = weekday(fromLocalDate: point.localDate)
+            return DuelSeriesPoint(
+                dayLabel: day.short, dayName: day.full,
+                mine: Double(iAmA ? point.aCumulative : point.bCumulative),
+                theirs: Double(iAmA ? point.bCumulative : point.aCumulative)
+            )
         }
+        var opponent = person(from: sides.opponent)
+        opponent.name = firstName(of: sides.opponent)   // face-off voice: first names
         return DuelDetailVM(
             challengeID: challenge.id.uuidString,
             me: PersonRef(id: myID.uuidString, name: "You", handle: nil, hue: myHue),
-            opponent: person(from: sides.opponent),
+            opponent: opponent,
             kickerLine: duelKicker(challenge),
             myScore: sides.myTotal,
             opponentScore: sides.theirTotal,
@@ -568,6 +554,18 @@ enum Mapping {
             categories: categories,
             canChat: challenge.status == "active"
         )
+    }
+
+    /// "2026-07-02" → ("W", "Wednesday"); falls back to a blank tick.
+    static func weekday(fromLocalDate localDate: String) -> (short: String, full: String) {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        guard let date = formatter.date(from: localDate) else { return ("·", "") }
+        formatter.dateFormat = "EEEEE"
+        let short = formatter.string(from: date)
+        formatter.dateFormat = "EEEE"
+        return (short, formatter.string(from: date))
     }
 
     // MARK: People (Stage 1)

@@ -213,6 +213,27 @@ app.get('/:id/standings', async (c) => {
   }))
   allTime.sort((x, y) => y.points - x.points)
 
+  // Race-chart data (§iOS Circle detail): every member's cumulative aura
+  // per scored day this season, via the members-only definer RPC — the
+  // same shareable tier as standings points.
+  const { data: seriesData } = await supabase.rpc('league_week_series', {
+    p_league_id: league.id,
+    p_season_id: season.id,
+  })
+  type SeriesRow = { user_id: string; local_date: string; score: number }
+  const seriesRows = (seriesData ?? []) as SeriesRow[]
+  const seriesDays = [...new Set(seriesRows.map((r) => r.local_date))].sort()
+  const cumulativeByUser = new Map<string, number[]>()
+  for (const id of memberIds) {
+    let cumulative = 0
+    cumulativeByUser.set(id, seriesDays.map((day) => {
+      cumulative += seriesRows
+        .filter((r) => r.user_id === id && r.local_date === day)
+        .reduce((sum, r) => sum + r.score, 0)
+      return cumulative
+    }))
+  }
+
   return json({
     league: { id: league.id, name: league.name, type: league.type },
     season: {
@@ -221,6 +242,7 @@ app.get('/:id/standings', async (c) => {
       ends_at: season.ends_at,
       week_number: weekNumber(new Date(season.starts_at)),
     },
+    series_days: seriesDays,
     this_week: (rows ?? []).map((row) => ({
       rank: row.rank,
       user: byId.get(row.user_id) ?? { id: row.user_id },
@@ -229,6 +251,7 @@ app.get('/:id/standings', async (c) => {
       losses: row.losses,
       streak: row.streak,
       is_me: row.user_id === userId,
+      series: cumulativeByUser.get(row.user_id) ?? [],
     })),
     all_time: allTime.map((entry, index) => ({
       rank: index + 1,

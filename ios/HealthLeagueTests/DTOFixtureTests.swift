@@ -115,7 +115,8 @@ final class DTOFixtureTests: XCTestCase {
         let myID = try XCTUnwrap(challenge.a.id)
         let detail = Mapping.duelDetail(challenge: challenge, myID: myID, myHue: 214)
         XCTAssertEqual(detail.series.count, 2)
-        XCTAssertEqual(detail.series.last, Double(series.last!.gap))
+        let last = try XCTUnwrap(detail.series.last)
+        XCTAssertEqual(Int(last.mine - last.theirs), series.last!.gap)
     }
 
     func testGetLeaguesEnriched() throws {
@@ -157,22 +158,27 @@ final class DTOFixtureTests: XCTestCase {
         let challenge = try XCTUnwrap(challenges.first)
         let myID = try XCTUnwrap(challenge.a.id)
 
-        let duel = Mapping.duelState(challenge: challenge, myID: myID)
-        XCTAssertTrue(duel.hasOpponent)
-        XCTAssertEqual(duel.opponentName, "Jordan")
+        let duel = Mapping.duelDetail(challenge: challenge, myID: myID, myHue: 214)
+        XCTAssertEqual(duel.opponent.name, "Jordan")
         XCTAssertEqual(duel.myScore, 412)
         XCTAssertEqual(duel.opponentScore, 389)
         XCTAssertEqual(duel.categories.first?.name, "Sleep")
         XCTAssertEqual(duel.categories.first?.mine, 92)
         XCTAssertTrue(duel.categories.first?.winning == true)
 
-        XCTAssertEqual(Mapping.duelLine(challenge: challenge, myID: myID), "you lead Jordan by 23")
+        // Series points carry both sides' cumulative totals, my side first.
+        XCTAssertEqual(duel.series.count, 2)
+        XCTAssertEqual(duel.series.first?.mine, 82)
+        XCTAssertEqual(duel.series.first?.theirs, 75)
+        XCTAssertEqual(duel.series.first?.dayLabel, "T", "2026-06-30 is a Tuesday")
+        XCTAssertEqual(duel.series.first?.dayName, "Tuesday")
+
         // Viewed from the other side, everything flips.
         let theirID = try XCTUnwrap(challenge.b.id)
+        let flipped = Mapping.duelDetail(challenge: challenge, myID: theirID, myHue: 40)
+        XCTAssertEqual(flipped.series.first?.mine, 75)
+        XCTAssertEqual(Mapping.duelLine(challenge: challenge, myID: myID), "you lead Jordan by 23")
         XCTAssertEqual(Mapping.duelLine(challenge: challenge, myID: theirID), "Sidd leads by 23")
-
-        let empty = Mapping.duelState(challenge: nil, myID: myID)
-        XCTAssertFalse(empty.hasOpponent)
     }
 
     func testGetStandings() throws {
@@ -187,15 +193,34 @@ final class DTOFixtureTests: XCTestCase {
         XCTAssertEqual(circle.thisWeek.first?.name, "You")
         XCTAssertEqual(circle.thisWeek.first?.score, "5,942", "points format as grouped display strings")
         XCTAssertEqual(circle.allTime.first?.name, "Jordan")
+
+        // Race-chart series: per-row cumulative aura aligned to series_days.
+        XCTAssertEqual(circle.dayLabels.count, 3)
+        XCTAssertEqual(circle.thisWeek.first?.series, [812, 1660, 2497])
     }
 
     func testGetSeasonRecap() throws {
+        // Circle season-end recap — a distinct feature from the personal
+        // weekly recap below; still contract-locked even though the app UI
+        // no longer surfaces it directly.
         let recap = try decodeFixture(RecapDTO.self, "getSeasonRecap")
-        let weekly = Mapping.weeklyRecap(recap)
-        XCTAssertEqual(weekly.kicker, "Week 27 · privacy-safe")
-        XCTAssertTrue(weekly.headline.contains("out-rested"), "rank 1 gets the winner headline")
-        XCTAssertEqual(weekly.stats.first?.value, "5,942")
-        XCTAssertEqual(weekly.stats[2].value, "7h 41m", "avg sleep formats as duration")
+        XCTAssertEqual(recap.weekNumber, 27)
+        XCTAssertEqual(recap.me.rank, 1)
+        XCTAssertEqual(recap.me.auraTotal, 5942)
+    }
+
+    func testGetMyRecap() throws {
+        let recap = try decodeFixture(MyRecapDTO.self, "getMyRecap")
+        XCTAssertEqual(recap.weeksAgo, 0)
+        XCTAssertTrue(recap.hasEarlier)
+        XCTAssertEqual(recap.me.rank, 1)
+        XCTAssertEqual(recap.me.leagueName, "Recovery Club")
+
+        let weekly = Mapping.myWeeklyRecap(recap, orbHue: 214)
+        XCTAssertEqual(weekly.auraTotal, 5942)
+        XCTAssertEqual(weekly.avgSleepLabel, "7h 41m", "avg sleep formats as duration")
+        XCTAssertFalse(weekly.headline.isEmpty)
+        XCTAssertEqual(weekly.weekRangeLabel, "JUN 29 – JUL 5")
     }
 
     func testGetMeStats() throws {

@@ -13,14 +13,14 @@ struct ChatView: View {
             PushHeader("Jordan", subtitle: "● dueling · day 3/7") {
                 dismiss()
             } trailing: {
-                InitialAvatar(initial: "J", palette: .periwinkle, size: 36)
+                Orb(hue: 40, size: Orb.Size.inline, initials: "J")
                     .overlay(Circle().strokeBorder(Aura.card, lineWidth: 2))
             }
 
             if let thread {
                 highlight(thread)
 
-                VStack(spacing: 9) {
+                VStack(spacing: 10) {
                     ForEach(thread.messages + sentNudges) { message in
                         bubble(for: message)
                             .transition(.scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
@@ -28,7 +28,7 @@ struct ChatView: View {
                 }
 
                 NudgeBar(placeholder: "Send a nudge…") {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                    withAnimation(.auraSnappy) {
                         sentNudges.append(.init(sender: .me, text: "👊 nudge sent"))
                     }
                 }
@@ -38,7 +38,7 @@ struct ChatView: View {
         .task {
             thread = try? await store.api.chatThread()
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: thread == nil)
+        .animation(.auraStandard, value: thread == nil)
     }
 
     /// Auto-highlight card — CSS `.hl`.
@@ -48,16 +48,16 @@ struct ChatView: View {
                 .font(.system(size: 24))
             VStack(alignment: .leading, spacing: 1) {
                 Text(thread.highlightTitle)
-                    .font(.hanken(.extraBold, 13.5, relativeTo: .subheadline))
+                    .font(.rounded(.heavy, 13, relativeTo: .subheadline))
                     .foregroundStyle(Aura.ink)
                 Text(thread.highlightSub)
-                    .font(.hanken(.semiBold, 11.5, relativeTo: .caption))
+                    .font(.rounded(.semibold, 11, relativeTo: .caption))
                     .foregroundStyle(Aura.muted)
             }
             Spacer()
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 13)
+        .padding(.vertical, 12)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(

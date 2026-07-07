@@ -13,6 +13,7 @@ enum Route: Hashable {
     case circleDetail(leagueID: String)
     case people(segment: PeopleSegment = .friends)
     case pulsePost(postID: String)
+    case connectedSources, privacy
 }
 
 /// Root router: onboarding phases → main tab shell.
@@ -49,8 +50,14 @@ struct RootView: View {
 /// switching tabs returns to that tab's root (prototype behavior).
 struct MainShell: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var path: [Route] = []
     @State private var showCompose = false
+    /// +1 = moving right through the tab bar, -1 = left; drives the
+    /// direction-aware slide between tab roots.
+    @State private var tabDirection: CGFloat = 1
+    /// Shared namespace for card → detail zoom transitions (iOS 18).
+    @Namespace private var zoomNS
 
     var body: some View {
         @Bindable var store = store
@@ -71,8 +78,12 @@ struct MainShell: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: path.isEmpty)
-        .onChange(of: store.tab) {
+        .animation(.auraStandard, value: path.isEmpty)
+        .onChange(of: store.tab) { oldTab, newTab in
+            let order = AppTab.allCases
+            if let from = order.firstIndex(of: oldTab), let to = order.firstIndex(of: newTab) {
+                tabDirection = to > from ? 1 : -1
+            }
             path.removeAll()
         }
         .onAppear {
@@ -100,7 +111,7 @@ struct MainShell: View {
                 case .today:
                     TodayView(push: push)
                 case .arena:
-                    ArenaView(push: push)
+                    ArenaView(push: push, zoomNS: zoomNS)
                 case .pulse:
                     PulseView(push: push, presentCompose: { showCompose = true })
                 case .you:
@@ -108,9 +119,16 @@ struct MainShell: View {
                 }
             }
             .id(store.tab)
-            .transition(.opacity.combined(with: .offset(y: 10)))
+            .transition(
+                reduceMotion
+                    ? AnyTransition.opacity
+                    : AnyTransition.asymmetric(
+                        insertion: .offset(x: tabDirection * 28).combined(with: .opacity),
+                        removal: .offset(x: -tabDirection * 28).combined(with: .opacity)
+                    )
+            )
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.9), value: store.tab)
+        .animation(.auraStandard, value: store.tab)
     }
 
     private func push(_ route: Route) {
@@ -129,10 +147,16 @@ struct MainShell: View {
             case .invite: InviteView()
             case .recap: RecapView()
             case .trophies: TrophyCaseView()
-            case .duelDetail(let challengeID): DuelDetailView(challengeID: challengeID, push: push)
-            case .circleDetail(let leagueID): CircleDetailView(leagueID: leagueID, push: push)
+            case .duelDetail(let challengeID):
+                DuelDetailView(challengeID: challengeID, push: push)
+                    .zoomDestination(id: "duel-\(challengeID)", in: zoomNS)
+            case .circleDetail(let leagueID):
+                CircleDetailView(leagueID: leagueID, push: push)
+                    .zoomDestination(id: "circle-\(leagueID)", in: zoomNS)
             case .people(let segment): PeopleView(initialSegment: segment, push: push)
             case .pulsePost(let postID): PostDetailView(postID: postID, push: push)
+            case .connectedSources: ConnectedSourcesView()
+            case .privacy: PrivacyView()
             }
         }
     }

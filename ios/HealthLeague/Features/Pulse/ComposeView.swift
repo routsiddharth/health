@@ -36,14 +36,24 @@ struct ComposeView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            SheetHeader(
+                title: "Share a win",
+                confirmTitle: "Post",
+                confirmDisabled: selectedMoment == nil,
+                isWorking: isPosting,
+                onCancel: { dismiss() },
+                onConfirm: { Task { await post() } }
+            )
+            .padding(.horizontal, Aura.screenPadding)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack {
-                        ProfileFace(size: 36)
+                        Orb(hue: store.profile?.orbHue, size: Orb.Size.row, initials: store.profile?.initial ?? "")
                         HStack(spacing: 3) {
-                            Text("Maya ·")
-                                .font(.hanken(.bold, 13.5, relativeTo: .subheadline))
+                            Text("\(store.profile?.name.split(separator: " ").first.map(String.init) ?? "You") ·")
+                                .font(.rounded(.bold, 13, relativeTo: .subheadline))
                                 .foregroundStyle(Aura.ink)
                             AudiencePicker(options: ["Friends"], selection: $audience)
                         }
@@ -58,7 +68,7 @@ struct ComposeView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         SectionLabel(text: "Caption")
                         TextField("Say something… (optional)", text: $caption, axis: .vertical)
-                            .font(.hanken(.medium, 14, relativeTo: .body))
+                            .font(.rounded(.medium, 15, relativeTo: .body))
                             .lineLimit(3...6)
                             .padding(12)
                             .auraCard(radius: 14)
@@ -69,7 +79,11 @@ struct ComposeView: View {
                             SectionLabel(text: "Preview")
                             PostCard(
                                 post: PulsePostVM(
-                                    id: "preview", author: PersonRef(id: "me", name: "Maya", handle: nil, hue: 214),
+                                    id: "preview",
+                                    author: PersonRef(
+                                        id: "me", name: store.profile?.name ?? "You", handle: nil,
+                                        hue: store.profile?.orbHue ?? 214
+                                    ),
                                     relativeTime: "now", kind: moment.kind, body: caption.isEmpty ? nil : caption,
                                     metricLabel: moment.kind == "aura" ? "aura" : (moment.kind == "category" ? moment.title.lowercased() : nil),
                                     metricValue: (moment.kind == "aura" || moment.kind == "category") ? Int(moment.valueLine) : nil,
@@ -85,29 +99,30 @@ struct ComposeView: View {
                     }
 
                     Text("Only scores are shared — never your raw health data.")
-                        .font(.hanken(.semiBold, 10.5, relativeTo: .caption2))
+                        .font(.rounded(.semibold, 10, relativeTo: .caption2))
                         .foregroundStyle(Aura.muted)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.top, 4)
                 }
-                .padding(20)
+                .padding(.horizontal, Aura.screenPadding)
+                .padding(.vertical, 16)
             }
-            .background(Aura.bg)
-            .navigationTitle("Share a win")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Post") {
-                        Task { await post() }
-                    }
-                    .disabled(selectedMoment == nil || isPosting)
-                    .font(.hanken(.extraBold, 15, relativeTo: .body))
-                }
+            .task {
+                // MomentPicker options depend on store.today/store.arena,
+                // but nothing guarantees Today/Arena's own .task already ran
+                // by the time Compose opens (e.g. a fresh launch straight
+                // onto Pulse) — load them here too so the picker is never
+                // missing cards for reasons unrelated to whether the user
+                // actually has data.
+                async let today: () = store.loadToday()
+                async let arena: () = store.loadArena()
+                async let profile: () = store.loadProfile()
+                _ = await (today, arena, profile)
             }
         }
+        .background(Aura.bg)
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(28)
     }
 
     private func post() async {
