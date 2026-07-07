@@ -11,11 +11,15 @@ struct PulseView: View {
 
     var body: some View {
         AuraScreen(clearsTabBar: true) {
-            VStack(alignment: .leading, spacing: 3) {
-                KickerText(text: "Today · your people")
-                Text("Pulse")
-                    .font(.serif(30))
-                    .foregroundStyle(Aura.ink)
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 3) {
+                    KickerText(text: "Today · your people")
+                    Text("Pulse")
+                        .font(.serif(30))
+                        .foregroundStyle(Aura.ink)
+                }
+                Spacer()
+                friendsButton
             }
             .padding(.top, 8)
             .padding(.bottom, 14)
@@ -61,6 +65,37 @@ struct PulseView: View {
         .refreshable { await store.loadPulse(force: true) }
         .task { await store.loadPulse() }
         .task { await store.loadProfile() }
+        .task { await store.loadPeople() }
+    }
+
+    /// Friends entry point — a circular icon top-right, badged when there are
+    /// incoming requests waiting.
+    private var friendsButton: some View {
+        Button {
+            Haptics.soft()
+            push(.people(segment: .friends))
+        } label: {
+            Image(systemName: "person.2.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Aura.terra)
+                .frame(width: 42, height: 42)
+                .background(Circle().fill(Aura.terra.opacity(0.12)))
+                .overlay(Circle().strokeBorder(Aura.terra.opacity(0.18), lineWidth: 1))
+                .overlay(alignment: .topTrailing) {
+                    if let count = store.people?.incomingRequests.count, count > 0 {
+                        Text("\(count)")
+                            .font(.rounded(.heavy, 10, relativeTo: .caption2))
+                            .foregroundStyle(.white)
+                            .frame(minWidth: 16, minHeight: 16)
+                            .padding(.horizontal, 2)
+                            .background(Circle().fill(Aura.terra))
+                            .overlay(Circle().strokeBorder(Aura.bg, lineWidth: 1.5))
+                            .offset(x: 4, y: -3)
+                    }
+                }
+        }
+        .buttonStyle(.tapScale)
+        .accessibilityLabel("Friends")
     }
 
     private var emptyState: some View {

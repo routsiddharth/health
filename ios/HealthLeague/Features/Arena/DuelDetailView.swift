@@ -19,7 +19,7 @@ struct DuelDetailView: View {
             PushHeader("Weekly Duel", onBack: { dismiss() }) {
                 if let detail, detail.canChat {
                     Button {
-                        push(.chat)
+                        push(.chat(challengeID: challengeID))
                     } label: {
                         Image(systemName: "message.fill")
                             .font(.system(size: 14, weight: .semibold))
@@ -145,7 +145,9 @@ struct DuelDetailView: View {
                 hue: person.hue, size: Orb.Size.faceOff, value: score,
                 animate: true, countUp: true,
                 // The side that's behind breathes a touch quicker.
-                breathPeriod: trailing ? 3.8 : 4.8
+                breathPeriod: trailing ? 3.8 : 4.8,
+                // Only the current leader's orb glows; the trailing side goes dark.
+                glowing: !trailing
             )
             Text(person.name)
                 .font(.rounded(.heavy, 13, relativeTo: .footnote))

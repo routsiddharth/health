@@ -6,9 +6,9 @@ import SwiftUI
 /// says what's live vs mock.
 ///
 /// Live (B0–B5): Today (profile/connections/timeline/scores/duel line),
-/// sleep detail, duel, circle standings, profile, trophies, recap, invite
-/// codes. Still mock BY DESIGN: chat (no messaging backend planned in §5)
-/// and invite contact suggestions (no device-contacts access).
+/// sleep detail, duel, duel chat, circle standings, profile, trophies, recap,
+/// invite codes. Still mock BY DESIGN: only invite contact suggestions (no
+/// device-contacts access).
 struct LiveAPIClient: APIClient {
     let backend: SupabaseBackend
     /// Contract-shaped seed data for the not-yet-live slices. Zero latency —
@@ -73,8 +73,29 @@ struct LiveAPIClient: APIClient {
         return detail
     }
 
-    func chatThread() async throws -> ChatThread {
-        try await fallback.chatThread() // stays mock (no chat backend planned)
+    func chatThread(challengeID: String) async throws -> ChatThread {
+        guard let id = UUID(uuidString: challengeID) else { throw APIError.decoding("bad challenge id") }
+        async let challenge = backend.getChallenge(id: id)
+        async let messages = backend.getDuelMessages(challengeID: id)
+        async let me = backend.getMe()
+        let myID = try await me.id
+        return try await Mapping.chatThread(challenge: challenge, messages: messages, myID: myID)
+    }
+
+    func chatMessages(challengeID: String) async throws -> [ChatMessage] {
+        guard let id = UUID(uuidString: challengeID) else { throw APIError.decoding("bad challenge id") }
+        async let messages = backend.getDuelMessages(challengeID: id)
+        async let me = backend.getMe()
+        let myID = try await me.id
+        return try await messages.map { Mapping.chatMessage(from: $0, myID: myID) }
+    }
+
+    func sendChatMessage(challengeID: String, body: String) async throws -> ChatMessage {
+        guard let id = UUID(uuidString: challengeID) else { throw APIError.decoding("bad challenge id") }
+        async let sent = backend.sendDuelMessage(challengeID: id, body: body)
+        async let me = backend.getMe()
+        let myID = try await me.id
+        return try await Mapping.chatMessage(from: sent, myID: myID)
     }
 
     func circleStandings() async throws -> CircleStandings {
@@ -167,11 +188,11 @@ struct LiveAPIClient: APIClient {
 
     func arenaOverview() async throws -> ArenaOverview {
         async let challenges = backend.listChallenges(status: "active")
-        async let rivals = backend.suggestedRivals()
+        async let friends = backend.listFriends()
         async let leagues = backend.listLeagues()
         async let me = backend.getMe()
         return try await Mapping.arenaOverview(
-            challenges: challenges, rivals: rivals, leagues: leagues, myID: me.id
+            challenges: challenges, friends: friends, leagues: leagues, myID: me.id
         )
     }
 

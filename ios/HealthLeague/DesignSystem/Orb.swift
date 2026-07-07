@@ -60,6 +60,12 @@ struct Orb: View {
     /// Breath period in seconds — slightly faster reads as urgency (a duel's
     /// trailing side), slower as calm. Default is a resting breath.
     var breathPeriod: Double = 4.6
+    /// Whether the orb casts its living halo — the soft glow spilling past the
+    /// rim. Only meaningful for alive orbs (the halo exists only while
+    /// animating). Defaults to `true` so every existing living orb keeps its
+    /// glow; set `false` to mark a subdued state — e.g. the trailing side of a
+    /// duel, whose orb goes dark while the leader's glows.
+    var glowing: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appearedAt: Date?
@@ -81,7 +87,9 @@ struct Orb: View {
                         .background {
                             // Background so the halo's larger footprint
                             // never inflates the orb's own layout.
-                            halo(breath: breath, arrival: arrival)
+                            if glowing {
+                                halo(breath: breath, arrival: arrival)
+                            }
                         }
                         .scaleEffect(driftScale(at: t) * (1 + 0.028 * breath))
                         .offset(driftOffset(at: t))

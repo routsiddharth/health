@@ -85,3 +85,19 @@ struct SuggestedRivalDTO: Decodable, Sendable {
     var user: UserPublicDTO
     var reason: String
 }
+
+// MARK: - Duel chat
+
+/// One message in a duel's chat thread — `GET/POST /challenges/{id}/messages`.
+struct DuelMessageDTO: Decodable, Sendable {
+    var id: UUID
+    var challengeId: UUID
+    var senderId: UUID
+    var body: String
+    var createdAt: String
+}
+
+/// `GET /challenges/{id}/messages` envelope.
+struct DuelMessagesResponseDTO: Decodable, Sendable {
+    var messages: [DuelMessageDTO]
+}

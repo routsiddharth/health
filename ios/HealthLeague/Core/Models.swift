@@ -85,15 +85,27 @@ struct DuelCategory: Identifiable {
 struct ChatMessage: Identifiable, Equatable {
     enum Sender { case me, them, system }
 
-    let id = UUID()
+    /// Server message UUID (as a string) for real messages; a `local-…` id for
+    /// optimistic sends. Stable so polling can merge without duplicating.
+    var id: String
     var sender: Sender
     var text: String
+    /// When the server recorded it — `nil` for optimistic/system entries, which
+    /// sort to the end/start respectively.
+    var sentAt: Date? = nil
+}
+
+/// The auto-highlight card at the top of a duel thread ("You won Sleep · +12").
+struct ChatHighlight: Equatable {
+    var emoji: String
+    var title: String
+    var sub: String
 }
 
 struct ChatThread {
-    var highlightEmoji: String
-    var highlightTitle: String
-    var highlightSub: String
+    var opponent: PersonRef
+    var dayLine: String            // "dueling · day 3 of 7"
+    var highlight: ChatHighlight?
     var messages: [ChatMessage]
 }
 
@@ -169,6 +181,11 @@ struct WeeklyRecap {
     var auraTotal: Int
     var streakDays: Int
     var avgSleepLabel: String      // "7h 41m" or "—"
+    /// Universal stats — everyone with any data has these, so they always
+    /// render (never circle-gated, unlike `rank`).
+    var duelsWon: Int
+    var bestDay: Int               // highest single-day aura this week
+    var activeDays: Int            // days scored this week (0–7)
     var rank: Int?
     var leagueName: String?
     var orbHue: Double
@@ -239,7 +256,7 @@ struct DuelSummary: Identifiable {
     var opponent: PersonRef
     var myScore: Int
     var opponentScore: Int
-    var kickerLine: String   // "Day 3 of 7 · pride only"
+    var kickerLine: String   // "Day 3 of 7"
 }
 
 struct RivalSuggestion: Identifiable {

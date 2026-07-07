@@ -114,7 +114,7 @@ final class AppStore {
         case "you": phase = .main; tab = .you
         case "sleep": phase = .main; tab = .today; initialRoute = .sleep
         case "meal": phase = .main; tab = .today; initialRoute = .meal
-        case "chat": phase = .main; tab = .arena; initialRoute = .chat
+        case "chat": phase = .main; tab = .arena; initialRoute = .chat(challengeID: "duel-1")
         case "invite": phase = .main; tab = .arena; initialRoute = .invite
         case "recap": phase = .main; tab = .you; initialRoute = .recap
         case "trophies": phase = .main; tab = .you; initialRoute = .trophies

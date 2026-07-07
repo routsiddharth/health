@@ -226,4 +226,47 @@ app.post('/:id/rematch', async (c) => {
   return json(await enrich(supabase, data as ChallengeRow), 201)
 })
 
+// GET /challenges/:id/messages — the duel chat thread, oldest first. RLS
+// scopes this to the two participants; anyone else reads an empty thread.
+app.get('/:id/messages', async (c) => {
+  const userId = await getAuthedUserId(c.req.raw)
+  if (!userId) return unauthorized()
+  const supabase = createUserClient(c.req.raw)
+
+  const { data, error } = await supabase
+    .from('duel_messages')
+    .select('id, challenge_id, sender_id, body, created_at')
+    .eq('challenge_id', c.req.param('id'))
+    .order('created_at', { ascending: true })
+    .limit(200)
+  if (error) return errorResponse(400, 'query_failed', error.message)
+  return json({ messages: data ?? [] })
+})
+
+// POST /challenges/:id/messages — send a message to the duel thread. The
+// insert RLS policy rejects non-participants and spoofed senders.
+app.post('/:id/messages', async (c) => {
+  const userId = await getAuthedUserId(c.req.raw)
+  if (!userId) return unauthorized()
+
+  let body: { body?: string }
+  try {
+    body = await c.req.json()
+  } catch {
+    return errorResponse(400, 'invalid_body', 'Expected JSON body.')
+  }
+  const text = (body.body ?? '').trim()
+  if (!text) return errorResponse(400, 'empty_message', 'A message body is required.')
+  if (text.length > 2000) return errorResponse(400, 'message_too_long', 'Messages are capped at 2000 characters.')
+
+  const supabase = createUserClient(c.req.raw)
+  const { data, error } = await supabase
+    .from('duel_messages')
+    .insert({ challenge_id: c.req.param('id'), sender_id: userId, body: text })
+    .select('id, challenge_id, sender_id, body, created_at')
+    .single()
+  if (error) return errorResponse(400, 'send_failed', error.message)
+  return json(data, 201)
+})
+
 Deno.serve((req) => handleOptions(req) ?? app.fetch(req))

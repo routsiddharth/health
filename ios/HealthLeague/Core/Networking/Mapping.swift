@@ -453,6 +453,9 @@ enum Mapping {
             auraTotal: recap.me.auraTotal,
             streakDays: recap.me.streakDays,
             avgSleepLabel: recap.me.avgSleepSeconds.map { durationLabel(seconds: Double($0)) } ?? "—",
+            duelsWon: recap.me.duelsWon,
+            bestDay: recap.me.bestDay,
+            activeDays: recap.me.activeDays,
             rank: recap.me.rank,
             leagueName: recap.me.leagueName,
             orbHue: orbHue
@@ -479,12 +482,12 @@ enum Mapping {
 
     static func arenaOverview(
         challenges: [ChallengeDTO],
-        rivals: [SuggestedRivalDTO],
+        friends: [FriendRowDTO],
         leagues: [LeagueDTO],
         myID: UUID
     ) -> ArenaOverview {
-        let duels = challenges
-            .filter { $0.status == "active" }
+        let activeChallenges = challenges.filter { $0.status == "active" }
+        let duels = activeChallenges
             .map { challenge -> DuelSummary in
                 let sides = sides(of: challenge, myID: myID)
                 return DuelSummary(
@@ -495,7 +498,16 @@ enum Mapping {
                     kickerLine: duelKicker(challenge)
                 )
             }
-        let suggestions = rivals.map { RivalSuggestion(id: $0.user.id?.uuidString ?? UUID().uuidString, person: person(from: $0.user), reason: $0.reason) }
+        // Suggested rivals are simply the caller's friends they're not already
+        // dueling (§4.1) — a one-tap "duel a friend" list, not the broader
+        // discovery graph the People screen uses.
+        let activeOpponentIDs = Set(activeChallenges.compactMap { sides(of: $0, myID: myID).opponent.id?.uuidString })
+        let suggestions = friends.compactMap { row -> RivalSuggestion? in
+            guard row.status == "accepted", let friend = row.friend else { return nil }
+            let ref = person(from: friend)
+            guard !activeOpponentIDs.contains(ref.id) else { return nil }
+            return RivalSuggestion(id: ref.id, person: ref, reason: "Friend · not dueling yet")
+        }
         let circles = leagues.map { league -> CircleSummary in
             CircleSummary(
                 id: league.id.uuidString,
@@ -517,7 +529,7 @@ enum Mapping {
         }
         let total = max(1, Int(ceil(end.timeIntervalSince(start) / 86400)))
         let day = min(total, max(1, Int(now.timeIntervalSince(start) / 86400) + 1))
-        return "Day \(day) of \(total) · pride only"
+        return "Day \(day) of \(total)"
     }
 
     // MARK: Duel detail (Stage 1)
@@ -607,6 +619,56 @@ enum Mapping {
         return PeopleList(
             friends: friendRows, incomingRequests: incoming, outgoingRequests: outgoing,
             suggestions: suggestions, inviteLink: inviteLink
+        )
+    }
+
+    // MARK: Duel chat
+
+    private static let categoryEmoji: [String: String] = [
+        "sleep": "🌙", "activity": "🚶", "recovery": "💚", "diet": "🥗", "screen": "📵",
+    ]
+
+    static func chatMessage(from dto: DuelMessageDTO, myID: UUID) -> ChatMessage {
+        ChatMessage(
+            id: dto.id.uuidString,
+            sender: dto.senderId == myID ? .me : .them,
+            text: dto.body,
+            sentAt: ISODate.parse(dto.createdAt)
+        )
+    }
+
+    /// Chat chrome subtitle: "dueling · day 3 of 7" while live, else the state.
+    static func chatDayLine(_ challenge: ChallengeDTO) -> String {
+        switch challenge.status {
+        case "active": return "dueling · \(duelKicker(challenge).lowercased())"
+        case "completed": return "duel ended"
+        default: return duelKicker(challenge).lowercased()
+        }
+    }
+
+    /// Auto-highlight card: the category the caller leads by the most today
+    /// (mirrors the prototype's "You won Sleep · +12"). `nil` when nothing leads.
+    static func chatHighlight(sides: DuelSides) -> ChatHighlight? {
+        let best = sides.myToday
+            .map { (category: $0.key, gap: $0.value - (sides.theirToday[$0.key] ?? 0)) }
+            .filter { $0.gap > 0 }
+            .max { $0.gap < $1.gap }
+        guard let best else { return nil }
+        let name = categoryDisplayNames[best.category] ?? best.category.capitalized
+        return ChatHighlight(
+            emoji: categoryEmoji[best.category] ?? "✨",
+            title: "You won \(name) · +\(best.gap)",
+            sub: "Auto-highlight"
+        )
+    }
+
+    static func chatThread(challenge: ChallengeDTO, messages: [DuelMessageDTO], myID: UUID) -> ChatThread {
+        let sides = sides(of: challenge, myID: myID)
+        return ChatThread(
+            opponent: person(from: sides.opponent),
+            dayLine: chatDayLine(challenge),
+            highlight: chatHighlight(sides: sides),
+            messages: messages.map { chatMessage(from: $0, myID: myID) }
         )
     }
 

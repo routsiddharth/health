@@ -41,9 +41,6 @@ struct YouView: View {
                     ) {
                         push(.recap)
                     }
-                    SettingRow(systemImage: "person.2", title: "People", chevron: true) {
-                        push(.people(segment: .friends))
-                    }
                 }
 
                 section("Appearance") {

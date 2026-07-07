@@ -1068,6 +1068,76 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /challenges/{id}/messages:
+    get:
+      operationId: getDuelMessages
+      summary: >-
+        The duel's chat thread, oldest first. Visible only to the two
+        participants (RLS); everyone else reads an empty thread.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages:
+                    type: array
+                    items: { $ref: '#/components/schemas/DuelMessage' }
+              examples:
+                default:
+                  value:
+                    messages:
+                      - id: 7c9e6b10-0000-4000-8000-000000000001
+                        challenge_id: 9a2b3c40-0000-4000-8000-000000000001
+                        sender_id: 1329cd81-f31c-4bfa-9a5d-0a9d8f9d7a2b
+                        body: no way you beat me on sleep again 😤
+                        created_at: '2026-07-01T07:02:00+00:00'
+                      - id: 7c9e6b10-0000-4000-8000-000000000002
+                        challenge_id: 9a2b3c40-0000-4000-8000-000000000001
+                        sender_id: d8064dfe-ba24-4439-b745-ba54bb35f783
+                        body: 8 hours. every night. stay mad
+                        created_at: '2026-07-01T07:04:00+00:00'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: sendDuelMessage
+      summary: Post a message to the duel thread (participants only).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '201':
+          description: Message sent.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DuelMessage' }
+        '400':
+          description: Empty or oversized message body.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /leagues:
     post:
       operationId: createLeague
@@ -1386,13 +1456,16 @@ paths:
                   has_earlier: { type: boolean, description: Whether an earlier week has any scored data (drives the back arrow). }
                   me:
                     type: object
-                    required: [aura_total, streak_days]
+                    required: [aura_total, streak_days, duels_won, best_day, active_days]
                     properties:
                       aura_total: { type: integer }
                       rank: { type: [integer, 'null'] }
                       league_name: { type: [string, 'null'] }
                       streak_days: { type: integer }
                       avg_sleep_seconds: { type: [integer, 'null'] }
+                      duels_won: { type: integer, description: "Duels the caller won that ended inside this week." }
+                      best_day: { type: integer, description: "Highest single-day aura this week (0 if no scored days)." }
+                      active_days: { type: integer, description: "Scored days this week (0–7)." }
               examples:
                 default:
                   value:
@@ -1407,6 +1480,9 @@ paths:
                       league_name: Recovery Club
                       streak_days: 12
                       avg_sleep_seconds: 27660
+                      duels_won: 4
+                      best_day: 921
+                      active_days: 7
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -2311,3 +2387,14 @@ components:
               a_cumulative: { type: integer }
               b_cumulative: { type: integer }
               gap: { type: integer }
+
+    DuelMessage:
+      type: object
+      description: One message in a duel's chat thread.
+      required: [id, challenge_id, sender_id, body, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        challenge_id: { type: string, format: uuid }
+        sender_id: { type: string, format: uuid }
+        body: { type: string }
+        created_at: { type: string, format: date-time }

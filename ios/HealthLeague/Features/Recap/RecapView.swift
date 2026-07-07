@@ -147,7 +147,7 @@ struct RecapCard: View {
             }
             .padding(.top, 22)
 
-            statRow
+            statGrid
                 .padding(.vertical, 2)
 
             shareButton
@@ -157,29 +157,46 @@ struct RecapCard: View {
         .accessibilityLabel("Weekly recap: \(recap.headline)")
     }
 
-    private var statRow: some View {
-        let items: [(value: String, label: String)] = {
-            var result: [(String, String)] = [
-                ("\(recap.streakDays)", "day streak"),
-                (recap.avgSleepLabel, "avg sleep"),
-            ]
-            if let rank = recap.rank {
-                result.append(("#\(rank)", recap.leagueName ?? "circle rank"))
+    private var statGrid: some View {
+        // Universal stats first (everyone has these), then the optional
+        // circle rank as a bonus. Laid out in rows of three so five or six
+        // stats stay legible instead of squeezing into one strip.
+        var items: [(value: String, label: String)] = [
+            ("\(recap.streakDays)", "day streak"),
+            ("\(recap.bestDay)", "best day"),
+            ("\(recap.activeDays)/7", "active days"),
+            (recap.avgSleepLabel, "avg sleep"),
+            ("\(recap.duelsWon)", "duels won"),
+        ]
+        if let rank = recap.rank {
+            items.append(("#\(rank)", recap.leagueName ?? "circle rank"))
+        }
+        let rows = stride(from: 0, to: items.count, by: 3).map {
+            Array(items[$0 ..< min($0 + 3, items.count)])
+        }
+        return VStack(spacing: 22) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                statRowView(row)
             }
-            return result
-        }()
+        }
+    }
 
-        return HStack(spacing: 0) {
+    private func statRowView(_ items: [(value: String, label: String)]) -> some View {
+        HStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 VStack(spacing: 4) {
                     Text(item.value)
                         .font(.rounded(.heavy, 22, relativeTo: .title3))
                         .foregroundStyle(.white)
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     Text(item.label.uppercased())
                         .font(.rounded(.bold, 10, relativeTo: .caption2))
                         .kerning(0.5)
                         .foregroundStyle(.white.opacity(0.68))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .trailing) {

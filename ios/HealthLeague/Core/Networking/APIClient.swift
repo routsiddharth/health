@@ -6,7 +6,12 @@ import SwiftUI
 protocol APIClient: Sendable {
     func todaySnapshot() async throws -> TodaySnapshot
     func sleepDetail() async throws -> SleepDetail
-    func chatThread() async throws -> ChatThread
+    /// One-time load: opponent + day line + auto-highlight + initial messages.
+    func chatThread(challengeID: String) async throws -> ChatThread
+    /// Light poll: just the thread's messages, oldest first.
+    func chatMessages(challengeID: String) async throws -> [ChatMessage]
+    /// Send a message; returns the persisted message.
+    func sendChatMessage(challengeID: String, body: String) async throws -> ChatMessage
     func circleStandings() async throws -> CircleStandings
     func profile() async throws -> UserProfile
     func updateOrbHue(_ hue: Int) async throws
@@ -96,19 +101,28 @@ struct MockAPIClient: APIClient {
         )
     }
 
-    func chatThread() async throws -> ChatThread {
+    func chatThread(challengeID: String) async throws -> ChatThread {
         try await Task.sleep(for: latency)
         return ChatThread(
-            highlightEmoji: "🌙",
-            highlightTitle: "You won Sleep · +12",
-            highlightSub: "Auto-highlight · 7:02 AM",
+            opponent: Self.jordan,
+            dayLine: "dueling · day 3 of 7",
+            highlight: ChatHighlight(emoji: "🌙", title: "You won Sleep · +12", sub: "Auto-highlight"),
             messages: [
-                .init(sender: .them, text: "no way you beat me on sleep again 😤"),
-                .init(sender: .me, text: "8 hours. every night. stay mad"),
-                .init(sender: .them, text: "recovery rematch this weekend?"),
-                .init(sender: .system, text: "Comeback alert — Jordan closed the gap to 35"),
+                ChatMessage(id: "m1", sender: .them, text: "no way you beat me on sleep again 😤"),
+                ChatMessage(id: "m2", sender: .me, text: "8 hours. every night. stay mad"),
+                ChatMessage(id: "m3", sender: .them, text: "recovery rematch this weekend?"),
+                ChatMessage(id: "m4", sender: .system, text: "Comeback alert — Jordan closed the gap to 35"),
             ]
         )
+    }
+
+    func chatMessages(challengeID: String) async throws -> [ChatMessage] {
+        try await chatThread(challengeID: challengeID).messages
+    }
+
+    func sendChatMessage(challengeID: String, body: String) async throws -> ChatMessage {
+        try await Task.sleep(for: latency)
+        return ChatMessage(id: "local-\(UUID().uuidString)", sender: .me, text: body, sentAt: Date())
     }
 
     func circleStandings() async throws -> CircleStandings {
@@ -209,6 +223,9 @@ struct MockAPIClient: APIClient {
             auraTotal: weeksAgo == 0 ? 5942 : 5410,
             streakDays: weeksAgo == 0 ? 12 : 5,
             avgSleepLabel: "7h 41m",
+            duelsWon: weeksAgo == 0 ? 4 : 2,
+            bestDay: weeksAgo == 0 ? 921 : 868,
+            activeDays: weeksAgo == 0 ? 7 : 6,
             rank: (weeksAgo == 0 && !isEmpty) ? 1 : nil,
             leagueName: (weeksAgo == 0 && !isEmpty) ? "Recovery Club" : nil,
             orbHue: 214
@@ -242,12 +259,12 @@ struct MockAPIClient: APIClient {
         }
         return ArenaOverview(
             activeDuels: [
-                DuelSummary(id: "duel-1", opponent: Self.jordan, myScore: 847, opponentScore: 812, kickerLine: "Day 3 of 7 · pride only"),
+                DuelSummary(id: "duel-1", opponent: Self.jordan, myScore: 847, opponentScore: 812, kickerLine: "Day 3 of 7"),
             ],
+            // Friends you're not currently dueling — Jordan is already a
+            // duel, so only Mika (the other accepted friend) surfaces here.
             suggestedRivals: [
-                RivalSuggestion(id: "mika", person: Self.mika, reason: "Also on Apple Health"),
-                RivalSuggestion(id: "sara", person: Self.sara, reason: "2 mutual circles"),
-                RivalSuggestion(id: "theo", person: Self.theo, reason: "Beat you last season"),
+                RivalSuggestion(id: "mika", person: Self.mika, reason: "Friend · not dueling yet"),
             ],
             circles: [
                 CircleSummary(id: "circle-1", name: "Recovery Club", rank: 1, delta: 2, memberCount: 5,
@@ -262,7 +279,7 @@ struct MockAPIClient: APIClient {
             challengeID: challengeID,
             me: PersonRef(id: "me", name: "You", handle: nil, hue: 214),
             opponent: Self.jordan,
-            kickerLine: "Day 3 of 7 · pride only",
+            kickerLine: "Day 3 of 7",
             myScore: 847, opponentScore: 812,
             series: [
                 DuelSeriesPoint(dayLabel: "M", dayName: "Monday", mine: 268, theirs: 281),

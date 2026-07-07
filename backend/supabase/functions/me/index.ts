@@ -155,7 +155,11 @@ app.get('/recap', async (c) => {
   const lastDay = new Date(end.getTime() - 24 * 3600 * 1000)
   const endStr = lastDay.toISOString().slice(0, 10)
 
-  const [auraRows, sleepRows, earlier] = await Promise.all([
+  // Freeze any duels that ended so this week's "duels won" is accurate
+  // (same lazy-settle model the challenges screen uses on every read).
+  await supabase.rpc('settle_due_challenges')
+
+  const [auraRows, sleepRows, earlier, wonRows] = await Promise.all([
     supabase.from('aura_scores').select('score')
       .eq('user_id', userId).gte('local_date', startStr).lte('local_date', endStr),
     supabase.from('daily_scores').select('raw_value')
@@ -163,9 +167,18 @@ app.get('/recap', async (c) => {
       .gte('local_date', startStr).lte('local_date', endStr),
     supabase.from('aura_scores').select('id', { count: 'exact', head: true })
       .eq('user_id', userId).lt('local_date', startStr),
+    // Duels the caller won that ended inside this week (universal stat —
+    // not gated behind circle membership).
+    supabase.from('challenges').select('id', { count: 'exact', head: true })
+      .eq('winner_id', userId).eq('status', 'completed')
+      .gte('ends_at', start.toISOString()).lt('ends_at', end.toISOString()),
   ])
 
-  const auraTotal = (auraRows.data ?? []).reduce((sum, r) => sum + r.score, 0)
+  const auraScores = (auraRows.data ?? []).map((r) => r.score as number)
+  const auraTotal = auraScores.reduce((sum, s) => sum + s, 0)
+  const bestDay = auraScores.length > 0 ? Math.max(...auraScores) : 0
+  const activeDays = auraScores.length
+  const duelsWon = wonRows.count ?? 0
   const sleepValues = (sleepRows.data ?? []).map((r) => Number(r.raw_value))
   const avgSleepSeconds = sleepValues.length > 0
     ? Math.round(sleepValues.reduce((a, b) => a + b, 0) / sleepValues.length)
@@ -228,6 +241,9 @@ app.get('/recap', async (c) => {
       league_name: leagueName,
       streak_days: streak,
       avg_sleep_seconds: avgSleepSeconds,
+      duels_won: duelsWon,
+      best_day: bestDay,
+      active_days: activeDays,
     },
   })
 })

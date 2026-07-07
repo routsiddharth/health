@@ -172,6 +172,24 @@ struct SupabaseBackend: Sendable {
         )
     }
 
+    // MARK: Duel chat
+
+    func getDuelMessages(challengeID: UUID) async throws -> [DuelMessageDTO] {
+        let response: DuelMessagesResponseDTO = try await transport.get(
+            "challenges/\(challengeID.uuidString.lowercased())/messages"
+        )
+        return response.messages
+    }
+
+    @discardableResult
+    func sendDuelMessage(challengeID: UUID, body: String) async throws -> DuelMessageDTO {
+        try await transport.send(
+            method: "POST",
+            path: "challenges/\(challengeID.uuidString.lowercased())/messages",
+            body: ["body": body]
+        )
+    }
+
     // MARK: Pulse (Stage 2 — arena-pulse-plan.md §6.1)
 
     func listPulse(cursor: String? = nil, limit: Int = 20) async throws -> PulseFeedDTO {

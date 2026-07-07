@@ -8,7 +8,8 @@ enum PeopleSegment: String, Hashable, CaseIterable {
 
 /// Pushed detail screens reachable from tab roots.
 enum Route: Hashable {
-    case sleep, meal, chat, invite, recap, trophies
+    case sleep, meal, invite, recap, trophies
+    case chat(challengeID: String)
     case duelDetail(challengeID: String)
     case circleDetail(leagueID: String)
     case people(segment: PeopleSegment = .friends)
@@ -143,7 +144,7 @@ struct MainShell: View {
             switch route {
             case .sleep: SleepDetailView()
             case .meal: MealLogView()
-            case .chat: ChatView()
+            case .chat(let challengeID): ChatView(challengeID: challengeID)
             case .invite: InviteView()
             case .recap: RecapView()
             case .trophies: TrophyCaseView()

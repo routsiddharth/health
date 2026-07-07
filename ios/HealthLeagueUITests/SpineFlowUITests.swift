@@ -61,19 +61,18 @@ final class SpineFlowUITests: XCTestCase {
         let mealCTA = app.staticTexts["Log a meal"]
         XCTAssertTrue(mealCTA.waitForExistence(timeout: 10), "Timeline should render (meal CTA present)")
 
-        // -- Arena tab (Duels segment default): the ChallengeHero always
-        //    renders, unconditionally. (Deliberately NOT asserting an empty
-        //    suggested-rivals list here: suggested_rivals() matches ANY
-        //    same-source user by design — "Also on Apple Health" is a real
-        //    discovery mechanism, not a bug — so a from-scratch account can
-        //    legitimately see a suggestion if another apple_health-connected
-        //    account exists in the stack, e.g. from a sibling UI test. Route
-        //    through People·Find instead, which always offers "Invite from
-        //    contacts" regardless of whether suggestions are present.)
-        app.buttons["Arena"].firstMatch.tap()
-        let challengeHero = app.staticTexts["Challenge a friend"]
-        XCTAssertTrue(challengeHero.waitForExistence(timeout: 15), "Arena·Duels should always show the ChallengeHero")
-        challengeHero.tap()
+        // -- Friends now lives on the Pulse header (top-right circular button).
+        //    Open it → People·Friends (empty for a fresh account) → "Find
+        //    people" → People·Find, which always offers "Invite from contacts"
+        //    regardless of whether any suggestions are present.
+        app.buttons["Pulse"].firstMatch.tap()
+        let friendsButton = app.buttons["Friends"]
+        XCTAssertTrue(friendsButton.waitForExistence(timeout: 15), "Pulse should show the Friends button")
+        friendsButton.tap()
+
+        let findPeople = app.buttons["Find people"]
+        XCTAssertTrue(findPeople.waitForExistence(timeout: 15), "People·Friends should offer 'Find people' for a fresh account")
+        findPeople.tap()
 
         let inviteFromContacts = app.buttons["Invite from contacts"]
         XCTAssertTrue(inviteFromContacts.waitForExistence(timeout: 15), "People·Find should always offer Invite from contacts")

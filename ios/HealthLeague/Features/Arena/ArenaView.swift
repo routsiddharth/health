@@ -55,12 +55,6 @@ struct ArenaView: View {
 
     @ViewBuilder
     private func duelsSegment(_ arena: ArenaOverview) -> some View {
-        ChallengeHero {
-            push(.people(segment: .find))
-        }
-        .padding(.bottom, 16)
-        .cascadeIn(0)
-
         ForEach(arena.activeDuels) { duel in
             Button {
                 push(.duelDetail(challengeID: duel.id))
@@ -94,7 +88,7 @@ struct ArenaView: View {
             )
         }
 
-        Text("Duels are pride-only — best of 7 days across 5 dimensions.")
+        Text("Best of 7 days across 5 dimensions.")
             .font(.rounded(.semibold, 10, relativeTo: .caption2))
             .foregroundStyle(Aura.muted)
             .padding(.top, 16)

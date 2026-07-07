@@ -87,6 +87,9 @@ struct MyRecapStatsDTO: Decodable, Sendable {
     var leagueName: String?
     var streakDays: Int
     var avgSleepSeconds: Int?
+    var duelsWon: Int
+    var bestDay: Int
+    var activeDays: Int
 }
 
 /// `GET /me/stats` response.

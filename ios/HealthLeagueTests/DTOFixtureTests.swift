@@ -216,9 +216,14 @@ final class DTOFixtureTests: XCTestCase {
         XCTAssertEqual(recap.me.rank, 1)
         XCTAssertEqual(recap.me.leagueName, "Recovery Club")
 
+        XCTAssertEqual(recap.me.duelsWon, 4)
+
         let weekly = Mapping.myWeeklyRecap(recap, orbHue: 214)
         XCTAssertEqual(weekly.auraTotal, 5942)
         XCTAssertEqual(weekly.avgSleepLabel, "7h 41m", "avg sleep formats as duration")
+        XCTAssertEqual(weekly.duelsWon, 4)
+        XCTAssertEqual(weekly.bestDay, 921)
+        XCTAssertEqual(weekly.activeDays, 7)
         XCTAssertFalse(weekly.headline.isEmpty)
         XCTAssertEqual(weekly.weekRangeLabel, "JUN 29 – JUL 5")
     }
