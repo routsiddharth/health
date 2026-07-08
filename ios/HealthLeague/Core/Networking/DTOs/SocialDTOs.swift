@@ -27,6 +27,15 @@ struct ChallengeDTO: Decodable, Sendable {
     var today: [CategoryDuelDTO]
     /// Cumulative per-day totals for the gap sparkline (Stage 1).
     var series: [ChallengeSeriesPointDTO]?
+    /// Per-day, per-category points for both sides — the permanent rivalry's
+    /// full head-to-head history (oldest first). `a`/`b` map category → points.
+    var daily: [ChallengeDailyPointDTO]?
+}
+
+struct ChallengeDailyPointDTO: Decodable, Sendable {
+    var localDate: String
+    var a: [String: Int]
+    var b: [String: Int]
 }
 
 struct ChallengeSeriesPointDTO: Decodable, Sendable {

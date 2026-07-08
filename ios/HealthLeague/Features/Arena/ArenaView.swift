@@ -87,12 +87,6 @@ struct ArenaView: View {
                 onGhost: { push(.invite) }
             )
         }
-
-        Text("Best of 7 days across 5 dimensions.")
-            .font(.rounded(.semibold, 10, relativeTo: .caption2))
-            .foregroundStyle(Aura.muted)
-            .padding(.top, 16)
-            .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private func activeDuelHero(_ duel: DuelSummary) -> some View {

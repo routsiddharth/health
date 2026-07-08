@@ -112,11 +112,15 @@ final class DTOFixtureTests: XCTestCase {
         XCTAssertEqual(series.count, 2)
         XCTAssertEqual(series.last?.gap, series.last!.aCumulative - series.last!.bCumulative)
 
+        // The permanent-rivalry detail carries daily aura history (derived from
+        // the per-category matchup points), not the cumulative gap series.
         let myID = try XCTUnwrap(challenge.a.id)
         let detail = Mapping.duelDetail(challenge: challenge, myID: myID, myHue: 214)
-        XCTAssertEqual(detail.series.count, 2)
-        let last = try XCTUnwrap(detail.series.last)
-        XCTAssertEqual(Int(last.mine - last.theirs), series.last!.gap)
+        XCTAssertEqual(detail.history.count, 2)
+        let last = try XCTUnwrap(detail.history.last)
+        XCTAssertEqual(last.mineAura, 794)
+        XCTAssertEqual(last.theirsAura, 777)
+        XCTAssertGreaterThan(last.mineAura, last.theirsAura, "Sidd leads on the latest day")
     }
 
     func testGetLeaguesEnriched() throws {
@@ -160,25 +164,29 @@ final class DTOFixtureTests: XCTestCase {
 
         let duel = Mapping.duelDetail(challenge: challenge, myID: myID, myHue: 214)
         XCTAssertEqual(duel.opponent.name, "Jordan")
-        XCTAssertEqual(duel.myScore, 412)
-        XCTAssertEqual(duel.opponentScore, 389)
-        XCTAssertEqual(duel.categories.first?.name, "Sleep")
-        XCTAssertEqual(duel.categories.first?.mine, 92)
-        XCTAssertTrue(duel.categories.first?.winning == true)
+        XCTAssertEqual(duel.history.count, 2)
 
-        // Series points carry both sides' cumulative totals, my side first.
-        XCTAssertEqual(duel.series.count, 2)
-        XCTAssertEqual(duel.series.first?.mine, 82)
-        XCTAssertEqual(duel.series.first?.theirs, 75)
-        XCTAssertEqual(duel.series.first?.dayLabel, "T", "2026-06-30 is a Tuesday")
-        XCTAssertEqual(duel.series.first?.dayName, "Tuesday")
+        // Latest day's aura is the weighted composite of that day's category
+        // points, and the dimensions map through (activity → the move kind).
+        let today = try XCTUnwrap(duel.history.last)
+        XCTAssertEqual(today.mineAura, 794)
+        XCTAssertEqual(today.theirsAura, 777)
+        XCTAssertEqual(today.mineByDimension[.sleep], 92)
+        XCTAssertEqual(today.theirsByDimension[.move], 88)
 
-        // Viewed from the other side, everything flips.
+        let first = try XCTUnwrap(duel.history.first)
+        XCTAssertEqual(first.mineAura, 752)
+        XCTAssertEqual(first.theirsAura, 749)
+
+        // Viewed from the other side, mine/theirs flip.
         let theirID = try XCTUnwrap(challenge.b.id)
         let flipped = Mapping.duelDetail(challenge: challenge, myID: theirID, myHue: 40)
-        XCTAssertEqual(flipped.series.first?.mine, 75)
-        XCTAssertEqual(Mapping.duelLine(challenge: challenge, myID: myID), "you lead Jordan by 23")
-        XCTAssertEqual(Mapping.duelLine(challenge: challenge, myID: theirID), "Sidd leads by 23")
+        XCTAssertEqual(flipped.history.last?.mineAura, 777)
+        XCTAssertEqual(flipped.history.last?.theirsAura, 794)
+
+        // Today's aura gap (794 vs 777) drives the Today duel line.
+        XCTAssertEqual(Mapping.duelLine(challenge: challenge, myID: myID), "you lead Jordan by 17")
+        XCTAssertEqual(Mapping.duelLine(challenge: challenge, myID: theirID), "Sidd leads by 17")
     }
 
     func testGetStandings() throws {

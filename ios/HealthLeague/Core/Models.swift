@@ -34,6 +34,41 @@ struct MetricScore: Identifiable, Hashable {
     var id: MetricKind { kind }
 }
 
+extension MetricKind {
+    /// The backend scoring-category string for this dimension.
+    var category: String {
+        switch self {
+        case .sleep: "sleep"
+        case .move: "activity"
+        case .recovery: "recovery"
+        case .diet: "diet"
+        case .screen: "screen"
+        }
+    }
+
+    /// Duel-dimension display name ("Activity", not the terse "Move").
+    var duelName: String {
+        switch self {
+        case .sleep: "Sleep"
+        case .move: "Activity"
+        case .recovery: "Recovery"
+        case .diet: "Diet"
+        case .screen: "Screen"
+        }
+    }
+
+    init?(category: String) {
+        switch category {
+        case "sleep": self = .sleep
+        case "activity": self = .move
+        case "recovery": self = .recovery
+        case "diet": self = .diet
+        case "screen": self = .screen
+        default: return nil
+        }
+    }
+}
+
 // MARK: - Today
 
 struct TodaySnapshot {
@@ -276,27 +311,49 @@ struct CircleSummary: Identifiable {
     var totalScore: Int?
 }
 
-// MARK: - Duel detail (arena-pulse-plan.md §4.3)
+// MARK: - Duel detail (permanent rivalry — arena-pulse-plan.md §4.3)
 
 struct DuelDetailVM {
     var challengeID: String
     var me: PersonRef
     var opponent: PersonRef
-    var kickerLine: String
-    var myScore: Int
-    var opponentScore: Int
-    /// Cumulative totals per scored day, oldest first — feeds the duel's
-    /// overlaid `AuraChart` and its scrub readout.
-    var series: [DuelSeriesPoint]
-    var categories: [DuelCategory]
     var canChat: Bool
+    /// Daily head-to-head history, oldest → newest. Aura is a daily score, so
+    /// each point is one day; the detail view slices this by range (W/M/3M/6M),
+    /// scrubs within it, and steps day by day.
+    var history: [DuelDayPoint]
 }
 
-struct DuelSeriesPoint {
-    var dayLabel: String    // "M" — chart tick
-    var dayName: String     // "Monday" — scrub readout
-    var mine: Double        // my cumulative total that day
-    var theirs: Double
+struct DuelDayPoint: Identifiable, Equatable {
+    var date: Date
+    var mineAura: Int
+    var theirsAura: Int
+    var mineByDimension: [MetricKind: Int]     // 0–100 per dimension
+    var theirsByDimension: [MetricKind: Int]
+    var id: Date { date }
+}
+
+/// Apple-style range selector for the rivalry graph — how far back the
+/// side-by-side history reaches.
+enum DuelRange: Int, CaseIterable, Identifiable {
+    case week, month, threeMonths, sixMonths
+    var id: Int { rawValue }
+    var label: String {
+        switch self {
+        case .week: "W"
+        case .month: "M"
+        case .threeMonths: "3M"
+        case .sixMonths: "6M"
+        }
+    }
+    var days: Int {
+        switch self {
+        case .week: 7
+        case .month: 30
+        case .threeMonths: 90
+        case .sixMonths: 180
+        }
+    }
 }
 
 // MARK: - Circle detail (arena-pulse-plan.md §4.2) — reuses CircleStandings/

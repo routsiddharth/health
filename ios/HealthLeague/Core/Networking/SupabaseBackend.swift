@@ -165,7 +165,7 @@ struct SupabaseBackend: Sendable {
     }
 
     @discardableResult
-    func createChallenge(opponentID: UUID, type: String = "weekly") async throws -> ChallengeDTO {
+    func createChallenge(opponentID: UUID, type: String = "rivalry") async throws -> ChallengeDTO {
         try await transport.send(
             method: "POST", path: "challenges",
             body: ["opponent_id": opponentID.uuidString, "type": type]

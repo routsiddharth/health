@@ -231,12 +231,12 @@ enum Mapping {
         "diet": "Diet", "screen": "Screen time",
     ]
 
-    /// Orb-line under Today's aura: "you lead Jordan by 35".
+    /// Orb-line under Today's aura: "you lead Jordan by 35" — today's aura gap.
     static func duelLine(challenge: ChallengeDTO?, myID: UUID) -> String? {
         guard let challenge else { return nil }
         let sides = sides(of: challenge, myID: myID)
         let name = firstName(of: sides.opponent)
-        let gap = sides.myTotal - sides.theirTotal
+        let gap = auraFromCategories(sides.myToday) - auraFromCategories(sides.theirToday)
         if gap > 0 { return "you lead \(name) by \(gap)" }
         if gap < 0 { return "\(name) leads by \(-gap)" }
         return "tied with \(name)"
@@ -493,8 +493,8 @@ enum Mapping {
                 return DuelSummary(
                     id: challenge.id.uuidString,
                     opponent: person(from: sides.opponent),
-                    myScore: sides.myTotal,
-                    opponentScore: sides.theirTotal,
+                    myScore: auraFromCategories(sides.myToday),
+                    opponentScore: auraFromCategories(sides.theirToday),
                     kickerLine: duelKicker(challenge)
                 )
             }
@@ -524,6 +524,8 @@ enum Mapping {
     }
 
     static func duelKicker(_ challenge: ChallengeDTO, now: Date = .now) -> String {
+        // Permanent 1v1s have no day count — they just run.
+        if challenge.type == "rivalry" { return "Rivalry" }
         guard let start = ISODate.parse(challenge.startsAt), let end = ISODate.parse(challenge.endsAt) else {
             return "\(challenge.type.capitalized) duel"
         }
@@ -532,39 +534,73 @@ enum Mapping {
         return "Day \(day) of \(total)"
     }
 
-    // MARK: Duel detail (Stage 1)
+    // MARK: Duel detail (permanent rivalry)
+
+    /// Aura weights — mirror the backend composite (`recompute_scores`):
+    /// `round(10 · Σ(score·weight) / Σweight)` over the categories present.
+    static let auraWeights: [String: Double] = [
+        "sleep": 0.25, "activity": 0.25, "recovery": 0.20, "diet": 0.15, "screen": 0.15,
+    ]
+
+    /// A day's aura from its per-category points (0–100). Lets us derive an
+    /// opponent's daily aura from the matchup POINTS we're allowed to see —
+    /// never from their private `aura_scores` row (§9).
+    static func auraFromCategories(_ categories: [String: Int]) -> Int {
+        var weighted = 0.0, total = 0.0
+        for (category, weight) in auraWeights {
+            if let score = categories[category] {
+                weighted += Double(score) * weight
+                total += weight
+            }
+        }
+        guard total > 0 else { return 0 }
+        return Int((10 * weighted / total).rounded())
+    }
+
+    private static func dimensionMap(_ categories: [String: Int]) -> [MetricKind: Int] {
+        var result: [MetricKind: Int] = [:]
+        for (category, points) in categories where MetricKind(category: category) != nil {
+            result[MetricKind(category: category)!] = points
+        }
+        return result
+    }
+
+    static let localDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        return formatter
+    }()
+
+    static func parseLocalDate(_ localDate: String) -> Date? {
+        localDateFormatter.date(from: localDate)
+    }
 
     static func duelDetail(challenge: ChallengeDTO, myID: UUID, myHue: Double) -> DuelDetailVM {
-        let sides = sides(of: challenge, myID: myID)
-        let categories = challenge.categories.map { category -> DuelCategory in
-            let mine = sides.myToday[category] ?? 0
-            let theirs = sides.theirToday[category] ?? 0
-            return DuelCategory(
-                name: categoryDisplayNames[category] ?? category.capitalized,
-                mine: mine, theirs: theirs, winning: mine >= theirs
-            )
-        }
         let iAmA = challenge.a.id == myID
-        let series = (challenge.series ?? []).map { point -> DuelSeriesPoint in
-            let day = weekday(fromLocalDate: point.localDate)
-            return DuelSeriesPoint(
-                dayLabel: day.short, dayName: day.full,
-                mine: Double(iAmA ? point.aCumulative : point.bCumulative),
-                theirs: Double(iAmA ? point.bCumulative : point.aCumulative)
+        let history = (challenge.daily ?? []).compactMap { point -> DuelDayPoint? in
+            guard let date = parseLocalDate(point.localDate) else { return nil }
+            let mineCats = iAmA ? point.a : point.b
+            let theirsCats = iAmA ? point.b : point.a
+            return DuelDayPoint(
+                date: date,
+                mineAura: auraFromCategories(mineCats),
+                theirsAura: auraFromCategories(theirsCats),
+                mineByDimension: dimensionMap(mineCats),
+                theirsByDimension: dimensionMap(theirsCats)
             )
         }
+        let sides = sides(of: challenge, myID: myID)
         var opponent = person(from: sides.opponent)
         opponent.name = firstName(of: sides.opponent)   // face-off voice: first names
         return DuelDetailVM(
             challengeID: challenge.id.uuidString,
             me: PersonRef(id: myID.uuidString, name: "You", handle: nil, hue: myHue),
             opponent: opponent,
-            kickerLine: duelKicker(challenge),
-            myScore: sides.myTotal,
-            opponentScore: sides.theirTotal,
-            series: series,
-            categories: categories,
-            canChat: challenge.status == "active"
+            canChat: challenge.status == "active",
+            history: history
         )
     }
 

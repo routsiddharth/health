@@ -59,7 +59,7 @@
           {
             "category": "screen",
             "a": 63,
-            "b": 79
+            "b": 78
           }
         ],
         "series": [
@@ -74,6 +74,18 @@
             "a_cumulative": 168,
             "b_cumulative": 150,
             "gap": 18
+          }
+        ],
+        "daily": [
+          {
+            "local_date": "2026-06-30",
+            "a": { "sleep": 88, "activity": 72, "recovery": 80, "diet": 68, "screen": 60 },
+            "b": { "sleep": 78, "activity": 84, "recovery": 70, "diet": 60, "screen": 76 }
+          },
+          {
+            "local_date": "2026-07-01",
+            "a": { "sleep": 92, "activity": 78, "recovery": 84, "diet": 71, "screen": 63 },
+            "b": { "sleep": 80, "activity": 88, "recovery": 72, "diet": 64, "screen": 78 }
           }
         ]
       }

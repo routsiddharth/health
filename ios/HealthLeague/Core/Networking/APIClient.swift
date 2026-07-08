@@ -259,7 +259,7 @@ struct MockAPIClient: APIClient {
         }
         return ArenaOverview(
             activeDuels: [
-                DuelSummary(id: "duel-1", opponent: Self.jordan, myScore: 847, opponentScore: 812, kickerLine: "Day 3 of 7"),
+                DuelSummary(id: "duel-1", opponent: Self.jordan, myScore: 847, opponentScore: 812, kickerLine: "Rivalry"),
             ],
             // Friends you're not currently dueling — Jordan is already a
             // duel, so only Mika (the other accepted friend) surfaces here.
@@ -275,25 +275,56 @@ struct MockAPIClient: APIClient {
 
     func duelDetail(challengeID: String) async throws -> DuelDetailVM {
         try await Task.sleep(for: latency)
+
+        let weights: [MetricKind: Double] = [.sleep: 0.25, .move: 0.25, .recovery: 0.20, .diet: 0.15, .screen: 0.15]
+        func aura(_ scores: [MetricKind: Int]) -> Int {
+            var weighted = 0.0, total = 0.0
+            for (kind, weight) in weights where scores[kind] != nil {
+                weighted += Double(scores[kind]!) * weight
+                total += weight
+            }
+            return total > 0 ? Int((10 * weighted / total).rounded()) : 0
+        }
+
+        // Six months of deterministic, contested daily history — enough to
+        // populate every range (W/M/3M/6M) with lead changes.
+        let dayCount = 180
+        let startOfToday = Calendar.current.startOfDay(for: Date())
+        var history: [DuelDayPoint] = []
+        for back in stride(from: dayCount - 1, through: 0, by: -1) {
+            guard let date = Calendar.current.date(byAdding: .day, value: -back, to: startOfToday) else { continue }
+            let t = Double(dayCount - 1 - back)   // 0 (oldest) … 179 (today)
+            var mine: [MetricKind: Int] = [:]
+            var theirs: [MetricKind: Int] = [:]
+            for (index, kind) in MetricKind.allCases.enumerated() {
+                let phase = Double(index) * 1.27
+                let m = 74 + 15 * sin(t / 9 + phase) + 6 * sin(t / 2.3 + phase * 1.7)
+                let o = 72 + 16 * sin(t / 11 + phase + 1.2) + 6 * cos(t / 3.1 + phase)
+                mine[kind] = Int(max(20, min(99, m.rounded())))
+                theirs[kind] = Int(max(20, min(99, o.rounded())))
+            }
+            history.append(DuelDayPoint(
+                date: date, mineAura: aura(mine), theirsAura: aura(theirs),
+                mineByDimension: mine, theirsByDimension: theirs
+            ))
+        }
+        // Pin today's head-to-head so it lines up with the Arena card / Today.
+        if let last = history.indices.last {
+            let mine: [MetricKind: Int] = [.sleep: 92, .move: 76, .recovery: 90, .diet: 85, .screen: 79]
+            let theirs: [MetricKind: Int] = [.sleep: 80, .move: 90, .recovery: 72, .diet: 78, .screen: 84]
+            history[last] = DuelDayPoint(
+                date: history[last].date,
+                mineAura: aura(mine), theirsAura: aura(theirs),
+                mineByDimension: mine, theirsByDimension: theirs
+            )
+        }
+
         return DuelDetailVM(
             challengeID: challengeID,
             me: PersonRef(id: "me", name: "You", handle: nil, hue: 214),
             opponent: Self.jordan,
-            kickerLine: "Day 3 of 7",
-            myScore: 847, opponentScore: 812,
-            series: [
-                DuelSeriesPoint(dayLabel: "M", dayName: "Monday", mine: 268, theirs: 281),
-                DuelSeriesPoint(dayLabel: "T", dayName: "Tuesday", mine: 545, theirs: 570),
-                DuelSeriesPoint(dayLabel: "W", dayName: "Wednesday", mine: 847, theirs: 812),
-            ],
-            categories: [
-                .init(name: "Sleep", mine: 92, theirs: 80, winning: true),
-                .init(name: "Activity", mine: 78, theirs: 88, winning: false),
-                .init(name: "Recovery", mine: 84, theirs: 72, winning: true),
-                .init(name: "Diet", mine: 71, theirs: 64, winning: true),
-                .init(name: "Screen time", mine: 63, theirs: 79, winning: false),
-            ],
-            canChat: true
+            canChat: true,
+            history: history
         )
     }
 

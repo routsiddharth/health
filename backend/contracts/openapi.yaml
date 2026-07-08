@@ -969,7 +969,7 @@ paths:
               required: [opponent_id]
               properties:
                 opponent_id: { type: string, format: uuid }
-                type: { type: string, enum: [daily, weekly, monthly], default: weekly }
+                type: { type: string, enum: [daily, weekly, monthly, rivalry], default: rivalry }
                 categories:
                   type: array
                   items: { type: string, enum: [sleep, activity, recovery, diet, screen] }
@@ -2337,7 +2337,7 @@ components:
       required: [id, type, a_user_id, b_user_id, status, starts_at, ends_at]
       properties:
         id: { type: string, format: uuid }
-        type: { type: string, enum: [daily, weekly, monthly] }
+        type: { type: string, enum: [daily, weekly, monthly, rivalry] }
         a_user_id: { type: string, format: uuid }
         b_user_id: { type: string, format: uuid }
         categories: { type: array, items: { type: string } }
@@ -2352,7 +2352,7 @@ components:
       required: [id, type, status, starts_at, ends_at, categories, a, b, totals, today, series]
       properties:
         id: { type: string, format: uuid }
-        type: { type: string, enum: [daily, weekly, monthly] }
+        type: { type: string, enum: [daily, weekly, monthly, rivalry] }
         status: { type: string, enum: [pending, active, completed, cancelled, expired] }
         starts_at: { type: string, format: date-time }
         ends_at: { type: string, format: date-time }
@@ -2387,6 +2387,16 @@ components:
               a_cumulative: { type: integer }
               b_cumulative: { type: integer }
               gap: { type: integer }
+        daily:
+          type: array
+          description: Per-day, per-category points for both sides (oldest first) — the permanent rivalry's head-to-head history. a/b map category → points.
+          items:
+            type: object
+            required: [local_date, a, b]
+            properties:
+              local_date: { type: string, format: date }
+              a: { type: object, additionalProperties: { type: integer } }
+              b: { type: object, additionalProperties: { type: integer } }
 
     DuelMessage:
       type: object

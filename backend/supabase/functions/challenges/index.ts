@@ -83,6 +83,23 @@ async function enrich(supabase: SupabaseClient, challenge: ChallengeRow) {
     }
   })
 
+  // Full per-day, per-category head-to-head — the permanent rivalry's history
+  // (both sides' matchup POINTS only; never the underlying raw scores, §9).
+  const daily = days.map((localDate) => {
+    const forUser = (userId: string) => {
+      const out: Record<string, number> = {}
+      for (const r of rows) {
+        if (r.local_date === localDate && r.user_id === userId) out[r.category] = r.points
+      }
+      return out
+    }
+    return {
+      local_date: localDate,
+      a: forUser(challenge.a_user_id),
+      b: forUser(challenge.b_user_id),
+    }
+  })
+
   return {
     id: challenge.id,
     type: challenge.type,
@@ -96,6 +113,7 @@ async function enrich(supabase: SupabaseClient, challenge: ChallengeRow) {
     totals: { a: totalFor(challenge.a_user_id), b: totalFor(challenge.b_user_id) },
     today,
     series,
+    daily,
   }
 }
 
@@ -144,11 +162,16 @@ app.post('/', async (c) => {
   }
   if (!body.opponent_id) return errorResponse(400, 'missing_opponent', 'opponent_id is required.')
 
-  const type = body.type ?? 'weekly'
-  if (!['daily', 'weekly', 'monthly'].includes(type)) {
-    return errorResponse(400, 'invalid_type', 'type must be daily, weekly, or monthly.')
+  const type = body.type ?? 'rivalry'
+  if (!['daily', 'weekly', 'monthly', 'rivalry'].includes(type)) {
+    return errorResponse(400, 'invalid_type', 'type must be daily, weekly, monthly, or rivalry.')
   }
+  // A rivalry is permanent: a far-future ends_at means it never settles, so
+  // matchup_scores keep accumulating for the full head-to-head history.
   const days = type === 'daily' ? 1 : type === 'monthly' ? 30 : 7
+  const endsAt = type === 'rivalry'
+    ? new Date(Date.now() + 100 * 365 * 24 * 3600 * 1000).toISOString()
+    : new Date(Date.now() + days * 24 * 3600 * 1000).toISOString()
 
   const supabase = createUserClient(c.req.raw)
   const { data, error } = await supabase
@@ -159,7 +182,7 @@ app.post('/', async (c) => {
       b_user_id: body.opponent_id,
       categories: body.categories ?? DEFAULT_CATEGORIES,
       starts_at: new Date().toISOString(),
-      ends_at: new Date(Date.now() + days * 24 * 3600 * 1000).toISOString(),
+      ends_at: endsAt,
       status: 'pending',
     })
     .select('*')
